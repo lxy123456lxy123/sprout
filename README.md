@@ -48,21 +48,21 @@ node .\node_modules\@capacitor\cli\bin\capacitor sync android
 
 装好一次 `Sprout-安卓版.apk` 之后，改网页就不用你操心了：
 
-- **自动更新**：App 每次打开，先在后台读线上的 `latest.json`（几百字节）。里面的 `builtAt` 比手机上的新，才去下载约 250 KB 的 `Sprout-更新包.json`，写进本地、自动重开一次；已经是最新就什么都不做，也不弹提示。
+- **自动更新**：App 每次打开，先在后台读线上的 `latest.json`（`https://lxy123456lxy123.github.io/sprout/latest.json`）。里面的 `builtAt` 比手机上的新，才去下载约 250 KB 的 `Sprout-更新包.json`，写进本地、自动重开一次；已经是最新就什么都不做，也不弹提示。
 - 走的还是原来那套 `web-bundle` 机制：文件解到 App 私有目录 `files/web-bundle`，WebView 的源地址仍是 `https://localhost`，备份、体重、训练记录一个字都不会丢。没网就打不开更新地址，直接用手机里现有的版本。
 
-线上文件怎么放（我做，你只拖一次）：
+线上文件怎么放（跟着 GitHub Pages 一起发）：
 
 1. `powershell -NoProfile -ExecutionPolicy Bypass -File capacitor\make-web-update.ps1` → 生成 `Sprout-更新包.json` 和 `latest.json`（后者记着 `builtAt`、大小、sha256）。
 2. `powershell -NoProfile -ExecutionPolicy Bypass -File capacitor\make-web-zip.ps1` → 打 `Sprout-网页版发布包.zip`，里面已经带着这两个文件和 `_headers`（让 App 能跨域读）。
-3. 解压后整个文件夹拖到 <https://app.netlify.com/drop>。网址不变，以后每次覆盖同一份就行。
+3. 运行 `python _apkbuild\deploy_sprout_github.py`（需要 `GITHUB_TOKEN`），把网页、`latest.json`、更新包和 APK 一起推到 <https://lxy123456lxy123.github.io/sprout/>。
 
 兜底与开关：
 
 - 设置 → 更新 → **检查更新**：手动查一次，右侧显示「已是最新 / 下载新版本 / 没连上」。
 - 设置 → 更新 → **导入网页更新**：没网、或想装某个特定包时，仍然可以下载 json 手动导入，导完提示「关掉重开就生效」。
 - 设置 → 更新 → **回到内置版本**：退回安装包自带的那一版。
-- 装了新版本的 APK（真改了原生部分）会清掉热更、回到内置版本，这是 Capacitor 的保护逻辑。
+- 装了新版本的 APK（`versionCode` 变大）会清掉热更、回到内置版本，这是 Capacitor 的保护逻辑。
 - 这一组只在 App 里出现，浏览器打开时整组隐藏。
 ## 五个页面
 

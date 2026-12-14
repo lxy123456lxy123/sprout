@@ -2067,7 +2067,7 @@
     return plugins;
   }
 
-  const REMOTE_UPDATE_URL = "https://courageous-biscotti-66aff4.netlify.app/latest.json";
+  const REMOTE_UPDATE_URL = "https://lxy123456lxy123.github.io/sprout/latest.json";
   const UPDATE_BUILT_KEY = "sprout.update.built";
   const UPDATE_URL_KEY = "sprout.update.url";
 
