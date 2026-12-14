@@ -2593,10 +2593,23 @@
     // 装进安卓壳时页面来自 https://localhost，没有 sw.js 也不需要缓存，
     // 跳过注册，免得旧缓存挡住重新打包后的页面
     if (window.location.hostname === "localhost") return;
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch((error) => {
-        console.warn("service worker 没有注册成功", error);
-      });
+      navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .catch((error) => {
+          console.warn("service worker 没有注册成功", error);
+        });
     });
   }
 
