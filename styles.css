@@ -1021,7 +1021,7 @@ svg { display: block; }
 
 .exercise {
   position: relative;
-  padding: 10px 0 8px;
+  padding: 0;
   border-top: 1px solid #ece9df;
 }
 
@@ -1033,34 +1033,49 @@ svg { display: block; }
   100% { background: transparent; }
 }
 
-.exercise-head { display: flex; align-items: baseline; gap: 6px; min-height: 18px; }
-
-.ex-index { color: var(--muted); font-family: ui-monospace, "Microsoft YaHei", monospace; font-size: 10.5px; }
-.ex-name { color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: .2px; }
-
-
-
-/* 标题行最右侧 目标与「上次」排在一起 贴着勾选按钮上方 */
-.ex-head-right {
+.exercise-head {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: auto;
-  flex: 0 0 auto;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.ex-target {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: .2px;
-  white-space: nowrap;
+.exercise-head:focus-visible { outline: 2px solid rgba(143, 158, 140, .55); outline-offset: 2px; border-radius: 6px; }
+.ex-name { color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: .2px; }
+
+.exercise-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .34s cubic-bezier(.2, .72, .2, 1), opacity .22s ease;
+}
+
+.exercise.is-open .exercise-body { grid-template-rows: 1fr; opacity: 1; }
+.exercise-body-inner { min-height: 0; overflow: hidden; padding-bottom: 9px; }
+.exercise-body-inner > * { transform: translateY(-3px); transition: transform .28s ease; }
+.exercise.is-open .exercise-body-inner > * { transform: none; }
+
+.exercise-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .exercise-form {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
   gap: 6px;
-  margin-top: 5px;
+  min-width: 0;
 }
 
 
@@ -1106,27 +1121,35 @@ svg { display: block; }
 .ex-check:hover { background: #5b7055; }
 .ex-check:active { transform: translateY(1px) scale(.97); box-shadow: 0 1px 0 #4e6149; }
 
-/* 记一组只是轻轻亮一下：身体页只留动作名、重量和勾 */
-.exercise.is-recorded .ex-input { animation: field-flash .46s ease-out; }
+.ex-spark {
+  display: flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ex-spark-svg { display: block; width: 64px; height: 24px; overflow: visible; }
+.ex-spark-line { fill: none; stroke: #8b9b85; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ex-spark-empty { stroke: #d9dfd2; stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 2 3; }
+.ex-spark-dot { fill: #93a18d; }
+.ex-spark-dot.is-last { fill: #64795d; }
+
+/* 记下一次只是轻轻亮一下 */
+.exercise.is-flash .ex-input { animation: field-flash .46s ease-out; }
 
 @keyframes field-flash {
   0% { background-color: #eaf1dc; border-color: #c2d3ae; }
   100% { background-color: var(--field); border-color: var(--line); }
 }
 
-.exercise.is-next { box-shadow: inset 2px 0 0 var(--act-line); padding-left: 10px; }
-.exercise.is-next .ex-name { color: var(--sage-deep); }
-
-/* 记完之后原地留下的那句「今天 10kg × 3 组」 */
+/* 记完之后原地留下的那句「今天 10kg」 */
 .ex-log {
-  margin: 9px 0 0;
+  margin: 8px 0 0;
   color: var(--ink-soft);
   font-family: ui-monospace, "Microsoft YaHei", monospace;
   font-size: 11px;
   letter-spacing: .4px;
 }
-.exercise.is-complete { opacity: .55; }
-.exercise.is-complete .ex-name::after { content: " ✓"; color: var(--sage-deep); }
 
 
 .plan-extra { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #e3ded1; }
@@ -1983,7 +2006,8 @@ svg { display: block; }
   .plan-edit { min-height: 40px; font-size: 10.5px; }
   .plan-head .card-head-actions { flex-direction: column; align-items: flex-end; gap: 4px; }
 
-  .exercise { padding: 10px 0 8px; }
+  .exercise { padding: 0; }
+  .exercise-head { min-height: 44px; padding: 10px 0; }
   .exercise-form { gap: 7px; }
   /* 16px 是 iOS 输入框不自动放大页面的下限 不能再小 */
   .ex-input { height: 38px; font-size: 16px; padding: 0 12px; }
@@ -1991,8 +2015,9 @@ svg { display: block; }
   .ex-check { width: 38px; height: 38px; }
   .ex-check svg { width: 15px; height: 15px; }
   .ex-name { font-size: 13.5px; }
-  .ex-progress { font-size: 11px; }
-  .ex-target { font-size: 10.5px; }
+  .ex-spark { flex-basis: 68px; }
+  .ex-spark-svg { width: 68px; height: 24px; }
+  .exercise-body-inner { padding-bottom: 10px; }
   
   .plan-dialog { width: calc(100% - 20px); }
   .library-chip { min-height: 36px; }
@@ -2530,19 +2555,12 @@ svg { display: block; }
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 12px rgba(143, 158, 140, .18);
 }
-.home-plan-card .home-plan-name,
-.exercise.is-complete .exercise-name { text-decoration: none; }
+.home-plan-card .home-plan-name { text-decoration: none; }
 
 @keyframes completion-glow {
   0% { box-shadow: inset 0 1px 0 #fff, 0 0 0 0 rgba(166, 195, 151, .34), 0 14px 34px rgba(114, 143, 109, .13); }
   42% { box-shadow: inset 0 1px 0 #fff, 0 0 0 7px rgba(166, 195, 151, .12), 0 14px 38px rgba(114, 143, 109, .2); }
   100% { box-shadow: inset 0 1px 0 #fff, 0 0 0 14px rgba(166, 195, 151, 0), 0 14px 34px rgba(114, 143, 109, .13); }
-}
-
-.exercise.is-complete {
-  opacity: .82;
-  background: rgba(232, 238, 225, .52);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .68), 0 5px 16px rgba(114, 143, 109, .05);
 }
 
 /* 灵感从输入区沿弧线落进列表；卡片本身不叠加夸张光效。 */

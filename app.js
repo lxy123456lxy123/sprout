@@ -457,10 +457,9 @@
     let doneCount = 0;
     items.forEach((planItem, index) => {
       const name = L.planItemName(planItem);
-      const target = L.planItemTarget(planItem);
       const sets = (record && record.sets && record.sets[name]) || [];
       const last = sets.length ? sets[sets.length - 1] : null;
-      const finished = finishedDay || sets.length >= target.sets;
+      const finished = finishedDay || sets.length > 0;
       if (finished) {
         doneCount += 1;
       }
@@ -475,15 +474,13 @@
         mark.appendChild(svgIcon([{ attrs: { d: "m5 12.5 4.5 4.5L19 7" } }], "0 0 24 24"));
         status.appendChild(mark);
         status.appendChild(document.createTextNode(last ? `已记录 ${formatNumber(last.weight)}kg` : "今天做过"));
-      } else if (sets.length) {
-        status.appendChild(document.createTextNode(`${sets.length}/${target.sets} 组`));
       } else {
         status.appendChild(el("span", "home-plan-ring"));
       }
       row.appendChild(status);
       row.setAttribute("aria-label", finished
         ? (last ? `${name} 已记录 ${formatNumber(last.weight)}kg` : `${name} 今天做过`)
-        : `${name} 还差 ${Math.max(target.sets - sets.length, 0)} 组`);
+        : `${name} 还没记录`);
       list.appendChild(row);
     });
 
@@ -497,7 +494,7 @@
     renderHomePlanNext(resting);
   }
 
-  /* 清单底下说清楚明天练哪套：这套记满了才换，没记满或请假都还是同一天 */
+  /* 清单底下说清楚明天练哪套：这套全部记过才换，没记完或请假都还是同一天 */
   function renderHomePlanNext(resting) {
     const node = $("#homePlanNext");
     if (!node) {
@@ -851,26 +848,108 @@
     showToast(`换成 Day ${day} 了`);
   }
 
-  /* 记完之后那句话：今天几组、多重（不列每一组） */
+  /* 记完之后那句话：今天这一次的重量 */
   function setSummaryText(sets) {
     if (!sets || !sets.length) return "";
-    const weights = [];
-    sets.forEach((set) => {
-      const value = Number(set && set.weight);
-      if (!Number.isFinite(value)) return;
-      const text = formatNumber(value);
-      if (!weights.includes(text)) weights.push(text);
-    });
-    if (!weights.length) return `今天记了 ${sets.length} 组`;
-    if (weights.length === 1) return `今天 ${weights[0]}kg × ${sets.length} 组`;
-    const shown = weights.slice(0, 3).map((weight) => `${weight}kg`).join("、");
-    return `今天 ${shown}${weights.length > 3 ? " 等" : ""} · ${sets.length} 组`;
+    const last = sets[sets.length - 1];
+    const value = Number(last && last.weight);
+    return Number.isFinite(value) ? `今天 ${formatNumber(value)}kg` : "";
   }
+
+  /* 动作卡片旁边的小折线：只画近几次的重量，不显示坐标数字 */
+  function renderExerciseSpark(container, points) {
+    if (!container) {
+      return;
+    }
+    container.textContent = "";
+    const width = 72;
+    const height = 26;
+    const padX = 4;
+    const padY = 5;
+    const svg = svgNode("svg", {
+      viewBox: `0 0 ${width} ${height}`,
+      class: "ex-spark-svg",
+      "aria-hidden": "true",
+      focusable: "false"
+    });
+    const values = (Array.isArray(points) ? points : [])
+      .map((point) => Number(point && point.weight))
+      .filter((value) => Number.isFinite(value));
+    if (!values.length) {
+      svg.appendChild(svgNode("line", {
+        x1: padX,
+        y1: height / 2,
+        x2: width - padX,
+        y2: height / 2,
+        class: "ex-spark-empty"
+      }));
+      container.appendChild(svg);
+      return;
+    }
+    if (values.length === 1) {
+      svg.appendChild(svgNode("circle", {
+        cx: width / 2,
+        cy: height / 2,
+        r: 2.3,
+        class: "ex-spark-dot is-last"
+      }));
+      container.appendChild(svg);
+      return;
+    }
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = max - min;
+    const coords = values.map((value, index) => ({
+      x: padX + (index * (width - padX * 2)) / (values.length - 1),
+      y: range > 0 ? padY + ((max - value) / range) * (height - padY * 2) : height / 2
+    }));
+    svg.appendChild(svgNode("path", {
+      d: coords.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" "),
+      class: "ex-spark-line"
+    }));
+    coords.forEach((point, index) => {
+      svg.appendChild(svgNode("circle", {
+        cx: point.x.toFixed(1),
+        cy: point.y.toFixed(1),
+        r: index === coords.length - 1 ? 2.2 : 1.6,
+        class: index === coords.length - 1 ? "ex-spark-dot is-last" : "ex-spark-dot"
+      }));
+    });
+    container.appendChild(svg);
+  }
+
+  let openExerciseName = "";
+  let openExerciseDay = "";
+
+  function setExerciseCardOpen(node, open) {
+    node.classList.toggle("is-open", open);
+    const body = $(".exercise-body", node);
+    const head = $(".exercise-head", node);
+    if (body) {
+      body.inert = !open;
+      body.setAttribute("aria-hidden", open ? "false" : "true");
+      $$("input, button", body).forEach((control) => {
+        control.tabIndex = open ? 0 : -1;
+      });
+    }
+    if (head) {
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+  }
+
   function renderTraining() {
     const context = currentPlanContext();
     const record = context.record || { day: context.day, rest: false, sets: {} };
     const def = state.planDefs[context.day];
     const progress = L.planProgress(record, state.planDefs);
+
+    if (openExerciseDay !== context.day) {
+      openExerciseName = "";
+      openExerciseDay = context.day;
+    }
+    if (openExerciseName && !(def.items || []).some((item) => L.planItemName(item) === openExerciseName)) {
+      openExerciseName = "";
+    }
 
     $("#workoutCount").textContent = `${progress.done} / ${progress.total}`;
     $("#liftCard").classList.toggle("is-rest", record.rest === true);
@@ -882,27 +961,28 @@
     const list = $("#exerciseList");
     list.textContent = "";
 
-    let nextMarked = false;
     def.items.forEach((item, index) => {
       const name = L.planItemName(item);
-      const target = L.planItemTarget(item);
       const sets = L.planSets(record, name);
-      const done = sets.length >= target.sets;
-      const isNext = !done && !nextMarked;
-      if (isNext) {
-        nextMarked = true;
-      }
+      const isOpen = openExerciseName === name;
+      const bodyId = `exBody-${context.day}-${index}`;
 
       const block = el("section", "exercise");
       block.dataset.item = name;
-      block.classList.toggle("is-complete", done);
-      block.classList.toggle("is-next", isNext);
+      block.classList.toggle("is-recorded", sets.length > 0);
 
-      const head = el("div", "exercise-head");
-      head.appendChild(el("span", "ex-index", String(index + 1)));
+      const head = el("button", "exercise-head");
+      head.type = "button";
+      head.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      head.setAttribute("aria-controls", bodyId);
       head.appendChild(el("span", "ex-name", name));
       block.appendChild(head);
 
+      const body = el("div", "exercise-body");
+      body.id = bodyId;
+      body.setAttribute("aria-hidden", isOpen ? "false" : "true");
+      const inner = el("div", "exercise-body-inner");
+      const row = el("div", "exercise-row");
       const form = el("form", "exercise-form");
       const weightInput = el("input", "ex-input ex-weight");
       weightInput.type = "number";
@@ -913,11 +993,11 @@
       weightInput.placeholder = "kg";
       weightInput.setAttribute("enterkeyhint", "done");
       weightInput.setAttribute("autocomplete", "off");
-      weightInput.setAttribute("aria-label", `${name} 重量 kg 目标 ${target.sets} 组 ${target.reps} 次`);
+      weightInput.setAttribute("aria-label", `${name} 重量 kg`);
 
       const check = el("button", "ex-check");
       check.type = "submit";
-      check.setAttribute("aria-label", `记下 ${name} 这一组`);
+      check.setAttribute("aria-label", `记下 ${name} 今天的重量`);
       check.appendChild(svgIcon([{ tag: "path", attrs: { d: "m5 12.5 4.5 4.5L19 7" } }], "0 0 24 24"));
 
       form.append(weightInput, check);
@@ -925,14 +1005,37 @@
         event.preventDefault();
         handleSetSubmit({ exercise: name, form, weightInput, block });
       });
-      block.appendChild(form);
+      const spark = el("div", "ex-spark");
+      spark.setAttribute("aria-hidden", "true");
+      renderExerciseSpark(spark, L.getExerciseHistory(state.workouts, name, 6));
+      row.append(form, spark);
+      inner.appendChild(row);
 
-      /* 记完之后原地留一句：今天记了几组、多重 */
+      /* 记完之后原地留一句：今天这一次多重 */
       const log = el("p", "ex-log", setSummaryText(sets));
       log.hidden = !sets.length;
-      block.appendChild(log);
+      inner.appendChild(log);
+      body.appendChild(inner);
+      block.appendChild(body);
+
+      head.addEventListener("click", () => {
+        const willOpen = !block.classList.contains("is-open");
+        $$("#exerciseList .exercise").forEach((node) => {
+          setExerciseCardOpen(node, willOpen && node === block);
+        });
+        openExerciseName = willOpen ? name : "";
+        openExerciseDay = context.day;
+        if (willOpen) {
+          window.setTimeout(() => {
+            if (block.classList.contains("is-open")) {
+              weightInput.focus({ preventScroll: true });
+            }
+          }, prefersReducedMotion() ? 0 : 220);
+        }
+      });
 
       list.appendChild(block);
+      setExerciseCardOpen(block, isOpen);
     });
 
     if (!def.items.length) {
@@ -1088,7 +1191,7 @@
       tiles.push({ value: String(review.days), unit: "次", label: "训练" });
     }
     if (review.sets > 0) {
-      tiles.push({ value: String(review.sets), unit: "组", label: "总组数" });
+      tiles.push({ value: String(review.sets), unit: "次", label: "重量记录" });
     }
     if (review.heaviest) {
       tiles.push({ value: L.formatReviewWeight(review.heaviest.weight), unit: "kg", label: `最重 ${review.heaviest.exercise}` });
@@ -1474,51 +1577,48 @@
     const context = currentPlanContext();
     const record = todayRecord(context.day);
     const item = L.matchPlanItem(record.day, exercise, state.planDefs) || exercise;
-    const planItem = (state.planDefs[record.day].items || []).find((entry) => L.planItemName(entry) === item) || item;
-    const target = L.planItemTarget(planItem);
-    const sets = record.sets[item] || (record.sets[item] = []);
-    if (sets.length >= L.MAX_SETS_PER_ITEM) {
-      showToast(`${item} 今天已经 ${L.MAX_SETS_PER_ITEM} 组了 留点力气给下一次`);
-      return;
-    }
 
     const previousBest = state.workouts
-      .filter((entry) => entry.exercise === item)
+      .filter((entry) => entry.exercise === item && entry.date !== context.today)
       .reduce((best, entry) => (best === null || entry.weight > best ? entry.weight : best), null);
     const isBreakthrough = previousBest !== null && rounded > previousBest;
 
-    state.workouts.push({
-      id: makeId("w"),
-      date: context.today,
-      exercise: item,
-      weight: rounded,
-      reps: null,
-      note: "",
-      createdAt: new Date().toISOString()
-    });
-    sets.push({ weight: rounded, reps: null, workoutId: state.workouts[state.workouts.length - 1].id });
+    const now = new Date().toISOString();
+    let workout = state.workouts.find((entry) => entry.date === context.today && entry.exercise === item);
+    if (workout) {
+      workout.weight = rounded;
+      workout.reps = null;
+      workout.createdAt = now;
+    } else {
+      workout = {
+        id: makeId("w"),
+        date: context.today,
+        exercise: item,
+        weight: rounded,
+        reps: null,
+        note: "",
+        createdAt: now
+      };
+      state.workouts.push(workout);
+    }
+    const sets = [{ weight: rounded, reps: null, workoutId: workout.id }];
+    record.sets[item] = sets;
     persist();
 
     weightInput.value = "";
     weightInput.focus();
-    block.classList.add("is-recorded");
-    window.setTimeout(() => block.classList.remove("is-recorded"), 460);
+    block.classList.add("is-flash");
+    window.setTimeout(() => block.classList.remove("is-flash"), 460);
 
     const log = $(".ex-log", block);
     if (log) {
       log.textContent = setSummaryText(sets);
       log.hidden = false;
     }
-
-    const reachedTarget = sets.length >= target.sets;
-    block.classList.toggle("is-complete", reachedTarget);
-    if (reachedTarget) {
-      block.classList.remove("is-next");
-      const next = $$("#exerciseList .exercise").find((node) => !node.classList.contains("is-complete"));
-      if (next) {
-        next.classList.add("is-next");
-        next.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
+    block.classList.add("is-recorded");
+    const spark = $(".ex-spark", block);
+    if (spark) {
+      renderExerciseSpark(spark, L.getExerciseHistory(state.workouts, item, 6));
     }
 
     const progress = L.planProgress(record, state.planDefs);
@@ -1668,7 +1768,7 @@
     }
   }
 
-  /* 每个动作的目标组数 / 目标次数都能单独改 */
+  /* 动作库勾选：加进计划时只记名字 */
   function toggleLibraryItem(name) {
     const def = state.planDefs[editorDay];
     const index = def.items.findIndex((item) => L.planItemName(item) === name);
@@ -1679,11 +1779,7 @@
         showToast(`一个计划最多 ${L.MAX_PLAN_ITEMS} 个动作`);
         return;
       }
-      def.items.push({
-        name,
-        sets: L.PLAN_ITEM_DEFAULTS.sets,
-        reps: L.PLAN_ITEM_DEFAULTS.reps
-      });
+      def.items.push({ name });
     }
     persist();
     renderPlanEditor();
@@ -2195,7 +2291,7 @@
     const text = JSON.stringify(payload, null, 2);
     /* 顺手报一下备份里到底有什么，免得以为「重量也备了」其实没有 */
     const weightDays = L.countWeightDays(state.entries);
-    const summary = `体重 ${weightDays} 天 练习 ${state.workouts.length} 组 灵感 ${state.inspirations.length} 条`;
+    const summary = `体重 ${weightDays} 天 重量记录 ${state.workouts.length} 条 灵感 ${state.inspirations.length} 条`;
     if (isNativeShell()) {
       try {
         if (await saveInApp(name, text)) {
@@ -2270,7 +2366,7 @@
         workouts: backup.workouts.length,
         ideas: backup.inspirations.length
       };
-      askConfirm(`备份里有 ${counts.days} 天记录 ${counts.workouts} 组练习 ${counts.ideas} 条灵感会合并到现在的数据里`, () => {
+      askConfirm(`备份里有 ${counts.days} 天记录 ${counts.workouts} 条重量记录 ${counts.ideas} 条灵感会合并到现在的数据里`, () => {
         state = L.mergeStates(state, backup);
         persist();
         renderAll();
@@ -2664,4 +2760,3 @@
     init();
   }
 })();
-

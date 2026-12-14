@@ -2,7 +2,7 @@
    只做一件事：把核心文件放进缓存，断网也能打开。
    改了文件记得把 CACHE_VERSION 加一，否则浏览器会继续用旧缓存。 */
 
-const CACHE_VERSION = "manman-v34b";
+const CACHE_VERSION = "manman-v35";
 
 const CORE_ASSETS = [
   "./",

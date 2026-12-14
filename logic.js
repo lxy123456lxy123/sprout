@@ -30,30 +30,30 @@
   const DEFAULT_ACTIONS = EXERCISE_LIBRARY.slice();
   const MAX_ACTIONS = 80;
 
-  /* 默认的三套计划：每个动作都带自己的目标组数与目标次数 */
+  /* 默认的三套计划：动作只留名字，重量按天记 */
   const DEFAULT_PLAN_DEFS = {
     A: {
       title: "胸 / 三头",
       items: [
-        { name: "卧推", sets: 4, reps: 12 },
-        { name: "上斜卧推", sets: 3, reps: 12 },
-        { name: "夹胸", sets: 3, reps: 15 }
+        { name: "卧推" },
+        { name: "上斜卧推" },
+        { name: "夹胸" }
       ]
     },
     B: {
       title: "背 / 二头",
       items: [
-        { name: "硬拉", sets: 3, reps: 6 },
-        { name: "划船", sets: 3, reps: 12 },
-        { name: "引体向上", sets: 3, reps: 8 }
+        { name: "硬拉" },
+        { name: "划船" },
+        { name: "引体向上" }
       ]
     },
     C: {
       title: "腿 / 肩",
       items: [
-        { name: "深蹲", sets: 3, reps: 6 },
-        { name: "肩推", sets: 3, reps: 10 },
-        { name: "臀桥", sets: 3, reps: 15 }
+        { name: "深蹲" },
+        { name: "肩推" },
+        { name: "臀桥" }
       ]
     }
   };
@@ -62,12 +62,6 @@
   const PLAN_DAY_POOL = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
   const MAX_PLAN_DAYS = PLAN_DAY_POOL.length;
   const MAX_PLAN_ITEMS = 12;
-  const MAX_SETS_PER_ITEM = 12;
-
-  /* 每个动作的目标：目标组数 × 目标次数 */
-  const PLAN_ITEM_DEFAULTS = { sets: 3, reps: 10 };
-  const MAX_TARGET_SETS = 12;
-  const MAX_TARGET_REPS = 100;
 
   function clonePlanDefs(defs) {
     return JSON.parse(JSON.stringify(defs || DEFAULT_PLAN_DEFS));
@@ -90,24 +84,13 @@
     return String(name || "").replace(/\s+/g, "").toLowerCase();
   }
 
-  /* 计划里的一个动作：名字 + 目标组数 + 目标次数（旧数据里的纯字符串会补成默认目标） */
+  /* 计划里的一个动作只留名字；旧数据里的组数、次数目标会被丢掉 */
   function normalisePlanItem(value) {
     const source = typeof value === "string"
       ? { name: value }
       : value && typeof value === "object" && !Array.isArray(value) ? value : {};
     const name = cleanText(source.name, 20);
-    if (!name) {
-      return null;
-    }
-    const setsRaw = Number.parseInt(source.sets, 10);
-    const repsRaw = Number.parseInt(source.reps, 10);
-    const sets = Number.isInteger(setsRaw) && setsRaw > 0
-      ? Math.min(setsRaw, MAX_TARGET_SETS)
-      : PLAN_ITEM_DEFAULTS.sets;
-    const reps = Number.isInteger(repsRaw) && repsRaw > 0
-      ? Math.min(repsRaw, MAX_TARGET_REPS)
-      : PLAN_ITEM_DEFAULTS.reps;
-    return { name, sets, reps };
+    return name ? { name } : null;
   }
 
   function normalisePlanItems(value) {
@@ -133,12 +116,7 @@
     return ready ? ready.name : "";
   }
 
-  function planItemTarget(item) {
-    const ready = normalisePlanItem(item);
-    return ready ? { sets: ready.sets, reps: ready.reps } : { sets: PLAN_ITEM_DEFAULTS.sets, reps: PLAN_ITEM_DEFAULTS.reps };
-  }
-
-  /* 这个动作今天算不算完成：整套点过了，或者记下的组数到了目标组数 */
+  /* 这个动作今天算不算完成：整套点过了，或者已经记下今天这一次重量 */
   function planItemDone(record, item) {
     const ready = normalisePlanItem(item);
     if (!ready) {
@@ -147,7 +125,7 @@
     if (record && record.done === true) {
       return true;
     }
-    return planSets(record, ready.name).length >= ready.sets;
+    return planSets(record, ready.name).length > 0;
   }
 
   function planDefFor(day, defs) {
@@ -267,7 +245,8 @@
     };
   }
 
-  /* 一天的训练记录：{ day, rest, sets: { 卧推: [{weight,reps,workoutId}, ...] } } */
+  /* 一天的训练记录：{ day, rest, sets: { 卧推: [{weight,reps,workoutId}] } }
+     一个动作一天只留最后一次重量；旧数据里同一天的多组只取最后一条 */
   function normalisePlan(value, defs) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       return null;
@@ -289,15 +268,15 @@
       }
       const entry = source[name];
       const list = Array.isArray(entry) ? entry : [entry];
-      const clean = [];
+      let latest = null;
       list.forEach((raw) => {
         const set = normaliseSet(raw);
-        if (set && clean.length < MAX_SETS_PER_ITEM) {
-          clean.push(set);
+        if (set) {
+          latest = set;
         }
       });
-      if (clean.length) {
-        sets[item] = clean;
+      if (latest) {
+        sets[item] = [latest];
       }
     });
     const doneAt = value.done === true && typeof value.doneAt === "string" && Number.isFinite(Date.parse(value.doneAt))
@@ -905,6 +884,30 @@
     return result;
   }
 
+  /* 某个动作最近几次的重量：同一天只留最后一次，按日期从旧到新返回 */
+  function getExerciseHistory(workouts, exercise, limit) {
+    const key = planKey(exercise);
+    const max = Number.isInteger(limit) && limit > 0 ? limit : 6;
+    if (!key) {
+      return [];
+    }
+    const byDate = new Map();
+    (Array.isArray(workouts) ? workouts : []).forEach((raw) => {
+      const item = normaliseWorkout(raw);
+      if (!item || planKey(item.exercise) !== key) {
+        return;
+      }
+      const current = byDate.get(item.date);
+      if (!current || compareWorkoutOrder(item, current) > 0) {
+        byDate.set(item.date, item);
+      }
+    });
+    return [...byDate.values()]
+      .sort((a, b) => compareWorkoutOrder(a, b))
+      .slice(-max)
+      .map((item) => ({ date: item.date, weight: item.weight }));
+  }
+
   /* ---------------- 周复盘：只看，不写 ---------------- */
 
   function formatReviewWeight(value) {
@@ -1219,10 +1222,6 @@
     DEFAULT_PLAN_DEFS,
     PLAN_ORDER,
     MAX_PLAN_ITEMS,
-    MAX_SETS_PER_ITEM,
-    PLAN_ITEM_DEFAULTS,
-    MAX_TARGET_SETS,
-    MAX_TARGET_REPS,
     MAX_ACTIONS,
     DEFAULT_ACTIONS,
     clonePlanDefs,
@@ -1230,7 +1229,6 @@
     normalisePlanItem,
     normalisePlanItems,
     planItemName,
-    planItemTarget,
     planItemDone,
     normaliseActions,
     normaliseCustomExercises,
@@ -1273,6 +1271,7 @@
     getWeightTrend,
     getLastWorkout,
     getExerciseSummary,
+    getExerciseHistory,
     getBreakthroughs,
     weekStartISO,
     weekDatesOf,
