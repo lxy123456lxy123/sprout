@@ -976,6 +976,12 @@
       head.setAttribute("aria-expanded", isOpen ? "true" : "false");
       head.setAttribute("aria-controls", bodyId);
       head.appendChild(el("span", "ex-name", name));
+      const latestHistory = L.getExerciseHistory(state.workouts, name, 1);
+      const latestLift = latestHistory[latestHistory.length - 1] || null;
+      const headWeight = el("span", "ex-head-weight");
+      headWeight.textContent = latestLift ? formatWeight(latestLift.weight) : "—";
+      headWeight.classList.toggle("is-empty", !latestLift);
+      head.appendChild(headWeight);
       block.appendChild(head);
 
       const body = el("div", "exercise-body");
@@ -990,17 +996,20 @@
       weightInput.min = "0";
       weightInput.max = "500";
       weightInput.step = "0.5";
-      weightInput.placeholder = "kg";
+      weightInput.placeholder = "重量";
       weightInput.setAttribute("enterkeyhint", "done");
       weightInput.setAttribute("autocomplete", "off");
       weightInput.setAttribute("aria-label", `${name} 重量 kg`);
+      const weightWrap = el("div", "ex-input-wrap");
+      const weightUnit = el("span", "ex-unit", "kg");
+      weightWrap.append(weightInput, weightUnit);
 
       const check = el("button", "ex-check");
       check.type = "submit";
       check.setAttribute("aria-label", `记下 ${name} 今天的重量`);
       check.appendChild(svgIcon([{ tag: "path", attrs: { d: "m5 12.5 4.5 4.5L19 7" } }], "0 0 24 24"));
 
-      form.append(weightInput, check);
+      form.append(weightWrap, check);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         handleSetSubmit({ exercise: name, form, weightInput, block });
@@ -1619,6 +1628,13 @@
     const spark = $(".ex-spark", block);
     if (spark) {
       renderExerciseSpark(spark, L.getExerciseHistory(state.workouts, item, 6));
+    }
+    const headWeight = $(".ex-head-weight", block);
+    if (headWeight) {
+      const latestHistory = L.getExerciseHistory(state.workouts, item, 1);
+      const latestLift = latestHistory[latestHistory.length - 1] || null;
+      headWeight.textContent = latestLift ? formatWeight(latestLift.weight) : "—";
+      headWeight.classList.toggle("is-empty", !latestLift);
     }
 
     const progress = L.planProgress(record, state.planDefs);
