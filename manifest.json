@@ -1,0 +1,32 @@
+{
+  "name": "Sprout 不着急 慢慢来",
+  "short_name": "Sprout",
+  "description": "只给自己用的反焦虑自律 App 身体记录 像素宠物 灵感瓶与每周复盘 全部保存在本地",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#f4f1e9",
+  "background_color": "#f4f1e9",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

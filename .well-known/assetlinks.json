@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.netlify.courageous_biscotti_66aff4.twa",
+      "sha256_cert_fingerprints": ["57:76:D8:64:02:85:62:6B:F0:25:2C:8D:00:71:9C:F6:74:3B:4D:4A:37:7E:64:BD:9D:11:06:06:91:50:AA:2A"]
+    }
+  }
+]
