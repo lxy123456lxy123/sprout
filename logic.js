@@ -1209,6 +1209,14 @@
     return remote > installed;
   }
 
+  // 每次更新写到新的目录，不覆盖正在用的那一份；旧目录等新页面确认能打开后再清。
+  let bundleSeq = 0;
+  function bundleFolderName(builtAt) {
+    const numbers = String(builtAt || "").replace(/\D/g, "").slice(0, 14);
+    bundleSeq += 1;
+    return "web-bundle-" + (numbers || "manual") + "-" + Date.now() + "-" + bundleSeq;
+  }
+
   return {
     CHECK_IN_TYPES,
     IDEA_STATUSES,
@@ -1287,6 +1295,7 @@
     evaluateBadges,
     breakthroughBadges,
     mergeStates,
-    isNewerBuild
+    isNewerBuild,
+    bundleFolderName
   };
 });

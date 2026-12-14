@@ -2133,14 +2133,9 @@
       showToast("更新包里缺了 index.html");
       return false;
     }
-    const folder = "web-bundle";
+    const folder = L.bundleFolderName(payload && payload.builtAt);
     showToast("正在换上新版本 稍等一下");
     try {
-      try {
-        await plugins.Filesystem.rmdir({ path: folder, directory: "DATA", recursive: true });
-      } catch (error) {
-        // 第一次更新时目录还不存在
-      }
       const names = Object.keys(files);
       for (const name of names) {
         if (name.indexOf("/") >= 0 || name.indexOf("\\") >= 0 || name.indexOf("..") >= 0) {
@@ -2154,8 +2149,15 @@
           recursive: true
         });
       }
+      const check = await plugins.Filesystem.stat({ path: folder + "/index.html", directory: "DATA" });
+      if (!check || !(Number(check.size) > 0)) {
+        throw new Error("index.html 没写进去");
+      }
       const uri = await plugins.Filesystem.getUri({ path: folder, directory: "DATA" });
-      const dir = String(uri.uri || "").replace(/^file:\/\//, "");
+      const dir = String(uri.uri || "").replace(/^file:\/\//, "").replace(/\/+$/, "");
+      if (!dir) {
+        throw new Error("拿不到更新目录");
+      }
       await plugins.WebBundle.markPending();
       await plugins.WebBundle.persist({ path: dir });
       await plugins.WebView.setServerBasePath({ path: dir });
@@ -2263,6 +2265,36 @@
       await plugins.WebBundle.confirm();
     } catch (error) {
       // 老版本插件没有这个方法，忽略就好
+    }
+    await cleanupOldBundles();
+  }
+
+  async function cleanupOldBundles() {
+    const plugins = webBundlePlugins();
+    if (!plugins || !plugins.Filesystem.readdir) {
+      return;
+    }
+    try {
+      const current = await plugins.WebBundle.current();
+      const currentDir = String((current && current.path) || "").split("/").filter(Boolean).pop() || "";
+      const listing = await plugins.Filesystem.readdir({ path: "", directory: "DATA" });
+      const entries = Array.isArray(listing && listing.files) ? listing.files : [];
+      for (const entry of entries) {
+        const name = typeof entry === "string" ? entry : entry && entry.name;
+        if (!name || name === currentDir) {
+          continue;
+        }
+        if (name !== "web-bundle" && name.indexOf("web-bundle-") !== 0) {
+          continue;
+        }
+        try {
+          await plugins.Filesystem.rmdir({ path: name, directory: "DATA", recursive: true });
+        } catch (error) {
+          // 清不掉旧目录不影响使用
+        }
+      }
+    } catch (error) {
+      // 读目录失败也不影响使用
     }
   }
 

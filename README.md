@@ -23,7 +23,7 @@
 几个约定：
 
 - 直接用 `file://` 双击打开时不会注册 Service Worker（浏览器限制），其它功能一样能用。
-- 改完 `index.html` / `styles.css` / `app.js` / `logic.js` 之后，把 `sw.js` 里的 `CACHE_VERSION` 加一（现在是 `manman-v35`），否则浏览器会继续用旧缓存。
+- 改完 `index.html` / `styles.css` / `app.js` / `logic.js` 之后，把 `sw.js` 里的 `CACHE_VERSION` 加一（现在是 `manman-v40`），否则浏览器会继续用旧缓存。
 - `manifest.json` 里 `display` 是 `standalone`，图标给了 192 / 512 和一张 maskable 512；iOS 用 `apple-touch-icon.png`（180×180）。
 - 本地服务只监听 `127.0.0.1`，不对外网开放；关掉那个命令行窗口就停了。
 
@@ -35,7 +35,7 @@
 - `capacitor/android/` 是安卓工程，用 Android Studio 打开就能装到手机或打出 APK；
 - `capacitor/打包说明.md` 写了两种出包方式（Android Studio 点两下 / 命令行 `build-apk.ps1`）、签名与更新流程。
 
-已打好一个可以直接装的安装包：`Sprout-安卓版.apk`（约 7 MB）。传到手机上点开安装即可（Android 会提示允许「未知来源」）；打开后完全离线，没有地址栏。
+已打好一个可以直接装的安装包：`Sprout-安卓版.apk`（1.2 版，约 4 MB）。传到手机上点开安装即可（Android 会提示允许「未知来源」）；打开后完全离线，没有地址栏。
 
 包名 `com.manman.slow`，名称「Sprout」，竖屏，桌面图标与启动画面都是那只像素猫。改完网页后用 `capacitor\build-apk.ps1` 重新打包（它会先自动同步网页）：
 
@@ -49,7 +49,7 @@ node .\node_modules\@capacitor\cli\bin\capacitor sync android
 装好一次 `Sprout-安卓版.apk` 之后，改网页就不用你操心了：
 
 - **自动更新**：App 每次打开，先在后台读线上的 `latest.json`（`https://lxy123456lxy123.github.io/sprout/latest.json`）。里面的 `builtAt` 比手机上的新，才去下载约 250 KB 的 `Sprout-更新包.json`，写进本地、自动重开一次；已经是最新就什么都不做，也不弹提示。
-- 走的还是原来那套 `web-bundle` 机制：文件解到 App 私有目录 `files/web-bundle`，WebView 的源地址仍是 `https://localhost`，备份、体重、训练记录一个字都不会丢。没网就打不开更新地址，直接用手机里现有的版本。
+- 走的还是 `web-bundle` 机制：文件解到 App 私有目录 `files/web-bundle-*`，每次更新写到新目录，确认新页面能打开后才清理旧目录；WebView 的源地址仍是 `https://localhost`，备份、体重、训练记录一个字都不会丢。没网就打不开更新地址，直接用手机里现有的版本。
 
 线上文件怎么放（跟着 GitHub Pages 一起发）：
 
@@ -62,7 +62,7 @@ node .\node_modules\@capacitor\cli\bin\capacitor sync android
 - 设置 → 更新 → **检查更新**：手动查一次，右侧显示「已是最新 / 下载新版本 / 没连上」。
 - 设置 → 更新 → **导入网页更新**：没网、或想装某个特定包时，仍然可以下载 json 手动导入，导完提示「关掉重开就生效」。
 - 设置 → 更新 → **回到内置版本**：退回安装包自带的那一版。
-- 装了新版本的 APK（`versionCode` 变大）会清掉热更、回到内置版本，这是 Capacitor 的保护逻辑。
+- 装了新版本的 APK（`versionCode` 变大）会清掉热更、回到内置版本，这是 Capacitor 的保护逻辑。如果更新的目录缺了 `index.html`，启动时也会自动退回内置版本，不会卡在打不开的页面。
 - 这一组只在 App 里出现，浏览器打开时整组隐藏。
 ## 五个页面
 
