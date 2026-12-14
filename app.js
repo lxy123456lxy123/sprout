@@ -1034,13 +1034,6 @@
         });
         openExerciseName = willOpen ? name : "";
         openExerciseDay = context.day;
-        if (willOpen) {
-          window.setTimeout(() => {
-            if (block.classList.contains("is-open")) {
-              weightInput.focus({ preventScroll: true });
-            }
-          }, prefersReducedMotion() ? 0 : 220);
-        }
       });
 
       list.appendChild(block);
@@ -1614,8 +1607,8 @@
     record.sets[item] = sets;
     persist();
 
-    weightInput.value = "";
-    weightInput.focus();
+      weightInput.value = "";
+      weightInput.blur();
     block.classList.add("is-flash");
     window.setTimeout(() => block.classList.remove("is-flash"), 460);
 
