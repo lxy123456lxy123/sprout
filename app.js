@@ -1278,7 +1278,8 @@
 
   function buildTaskCard(info, options) {
     const task = info.task;
-    const card = el("article", "task-card");
+    const card = el("button", "task-card");
+    card.type = "button";
     if (info.done) {
       card.classList.add("is-done");
     }
@@ -1286,12 +1287,17 @@
       card.classList.add("is-compact");
     }
     card.dataset.taskId = task.id;
+    card.dataset.taskToggle = task.id;
+    card.dataset.date = info.date || L.todayISO();
+    card.setAttribute("aria-pressed", info.done ? "true" : "false");
+    card.setAttribute("aria-label", `${info.done ? "取消完成" : "完成"}：${task.title}`);
+    card.title = "点一下完成 · 长按编辑";
 
-    const main = el("button", "task-main");
-    main.type = "button";
-    main.dataset.taskEdit = task.id;
-    main.appendChild(createTaskStars(task.stars));
-    main.appendChild(el("span", "task-title", task.title));
+    const text = el("span", "task-card-text");
+    const titleLine = el("span", "task-title-line");
+    titleLine.appendChild(createTaskStars(task.stars));
+    titleLine.appendChild(el("span", "task-title", task.title));
+    text.appendChild(titleLine);
     const metaParts = [];
     if (info.carriedFrom) {
       metaParts.push(`顺延自 ${shortDate(info.carriedFrom)}`);
@@ -1301,19 +1307,13 @@
       metaParts.push(repeat);
     }
     if (metaParts.length) {
-      main.appendChild(el("span", "task-meta", metaParts.join(" · ")));
+      text.appendChild(el("span", "task-meta", metaParts.join(" · ")));
     }
 
-    const check = el("button", "task-check");
-    check.type = "button";
-    check.dataset.taskToggle = task.id;
-    check.dataset.date = info.date || L.todayISO();
-    check.setAttribute("aria-pressed", info.done ? "true" : "false");
-    check.setAttribute("aria-label", `${info.done ? "取消完成" : "完成"}：${task.title}`);
-    check.appendChild(svgIcon([{ attrs: { d: "m5 12.5 4.5 4.5L19 7" } }], "0 0 24 24"));
+    const status = el("span", "task-state", info.done ? "✓ 完成" : "未完成");
 
-    card.appendChild(main);
-    card.appendChild(check);
+    card.appendChild(text);
+    card.appendChild(status);
     return card;
   }
 
@@ -3022,6 +3022,82 @@
       });
     }
 
+    let taskPressTimer = null;
+    let taskPressCard = null;
+    let taskPressStart = null;
+    let suppressTaskClick = null;
+    const clearTaskPress = () => {
+      if (taskPressTimer) {
+        clearTimeout(taskPressTimer);
+        taskPressTimer = null;
+      }
+      taskPressCard = null;
+    };
+    document.addEventListener("pointerdown", (event) => {
+      const card = event.target && typeof event.target.closest === "function"
+        ? event.target.closest(".task-card[data-task-toggle]")
+        : null;
+      if (!card || (event.pointerType === "mouse" && event.button !== 0)) {
+        return;
+      }
+      clearTaskPress();
+      taskPressCard = card;
+      taskPressStart = { x: event.clientX, y: event.clientY };
+      taskPressTimer = setTimeout(() => {
+        if (!taskPressCard) {
+          return;
+        }
+        const task = state.tasks.find((item) => item.id === card.dataset.taskToggle);
+        suppressTaskClick = { card, until: Date.now() + 1200 };
+        clearTaskPress();
+        const dialog = $("#taskDialog");
+        if (task && (!dialog || !dialog.open)) {
+          openTaskDialog(task, card);
+        }
+      }, 550);
+    });
+    document.addEventListener("pointermove", (event) => {
+      if (!taskPressCard || !taskPressStart) {
+        return;
+      }
+      if (Math.abs(event.clientX - taskPressStart.x) > 10 || Math.abs(event.clientY - taskPressStart.y) > 10) {
+        clearTaskPress();
+      }
+    });
+    document.addEventListener("pointerup", clearTaskPress);
+    document.addEventListener("pointercancel", clearTaskPress);
+    document.addEventListener("contextmenu", (event) => {
+      const card = event.target && typeof event.target.closest === "function"
+        ? event.target.closest(".task-card[data-task-toggle]")
+        : null;
+      if (!card) {
+        return;
+      }
+      event.preventDefault();
+      clearTaskPress();
+      const task = state.tasks.find((item) => item.id === card.dataset.taskToggle);
+      const dialog = $("#taskDialog");
+      if (task && (!dialog || !dialog.open)) {
+        openTaskDialog(task, card);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "F2" && !(event.shiftKey && event.key === "Enter")) {
+        return;
+      }
+      const card = event.target && typeof event.target.closest === "function"
+        ? event.target.closest(".task-card[data-task-toggle]")
+        : null;
+      if (!card) {
+        return;
+      }
+      event.preventDefault();
+      const task = state.tasks.find((item) => item.id === card.dataset.taskToggle);
+      if (task) {
+        openTaskDialog(task, card);
+      }
+    });
+
     document.addEventListener("click", (event) => {
       const target = event.target;
       if (!target || typeof target.closest !== "function") {
@@ -3029,16 +3105,14 @@
       }
       const toggle = target.closest("[data-task-toggle]");
       if (toggle) {
+        if (suppressTaskClick && suppressTaskClick.card === toggle && Date.now() < suppressTaskClick.until) {
+          suppressTaskClick = null;
+          event.preventDefault();
+          return;
+        }
         event.preventDefault();
         toggleTaskDone(toggle.dataset.taskToggle, toggle.dataset.date);
         return;
-      }
-      const edit = target.closest("[data-task-edit]");
-      if (edit) {
-        const task = state.tasks.find((item) => item.id === edit.dataset.taskEdit);
-        if (task) {
-          openTaskDialog(task, edit);
-        }
       }
     });
 
