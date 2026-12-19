@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f3f6f1">
-  <meta name="description" content="Sprout 只给自己用的反焦虑自律 App 身体数据 像素宠物 灵感瓶与每周复盘 全部保存在本地">
+  <meta name="description" content="Sprout 只给自己用的反焦虑自律 App 身体数据 像素宠物 任务清单与每周复盘 全部保存在本地">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -59,14 +59,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v2H3zM6 15h3v3H6zm4-5h3v8h-3zm4 3h3v5h-3zM3 3h2v2H3zm16 0h2v2h-2z"/></svg>
         <span>身体</span>
       </button>
-      <button class="tab" id="tab-ideas" role="tab" aria-selected="false" aria-controls="panel-ideas" data-tab="ideas" tabindex="-1">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3h2v4h-2v2H9v-2H7V6h2zm-2 9h10v2H7zm1 3h8v2H8zm1 3h6v2H9z"/></svg>
-        <span>灵感瓶</span>
-        <span class="tab-count" id="ideaTabCount" hidden>0</span>
-      </button>
-      <button class="tab" id="tab-review" role="tab" aria-selected="false" aria-controls="panel-review" data-tab="review" tabindex="-1">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h2v3H7zm8 0h2v3h-2zM4 7h16v2H4zM4 11h16v10H4z"/><path d="M6 13h3v2H6zm5 0h3v2h-3zm5 0h3v2h-3zM6 17h3v2H6zm5 0h3v2h-3z" fill="#fbfaf6"/></svg>
-        <span>复盘</span>
+      <button class="tab" id="tab-tasks" role="tab" aria-selected="false" aria-controls="panel-tasks" data-tab="tasks" tabindex="-1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="m6.2 7.8 1 1 1.6-1.8m-2.6 4 1 1 1.6-1.8m-2.6 4 1 1 1.6-1.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>任务</span>
       </button>
       <button class="tab" id="tab-data" role="tab" aria-selected="false" aria-controls="panel-data" data-tab="data" tabindex="-1">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z"/><path d="M7 6h2v1H7zm0 6h2v1H7zm0 6h2v1H7z" fill="#fbfaf6"/></svg>
@@ -222,6 +217,15 @@
             <ol class="home-plan-list" id="homePlanList" hidden></ol>
             <p class="home-plan-next" id="homePlanNext"></p>
           </section>
+
+          <section class="home-tasks" id="homeTasks" aria-labelledby="homeTasksTitle">
+            <div class="home-tasks-head">
+              <h2 id="homeTasksTitle">今日任务</h2>
+              <button class="text-button" id="homeTasksMore" type="button">全部任务 <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="task-list home-task-list" id="homeTaskList"></div>
+            <p class="task-empty home-task-empty" id="homeTaskEmpty" hidden>今天没有任务 想做什么就记一件</p>
+          </section>
         </div>
       </section>
 
@@ -290,32 +294,55 @@
         </div>
       </section>
 
-      <!-- ============ 灵感瓶 ============ -->
-      <section class="panel" id="panel-ideas" role="tabpanel" aria-labelledby="tab-ideas" tabindex="0" hidden>
-        <div class="panel-head ideas-head">
-          <h1>灵感瓶</h1>
+      <!-- ============ 任务 ============ -->
+      <section class="panel" id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="0" hidden>
+        <div class="panel-head">
+          <div>
+            <h1>任务<span>一件一件来</span></h1>
+          </div>
         </div>
 
-        <div class="idea-filters" role="group" aria-label="灵感分类">
-          <button class="pill is-active" type="button" data-filter="all">全部</button>
-          <button class="pill" type="button" data-filter="seed">种子</button>
-          <button class="pill" type="button" data-filter="exploring">探索</button>
-          <button class="pill" type="button" data-filter="settled">沉淀</button>
+        <div class="tasks-grid">
+          <article class="panel-card task-calendar-card">
+            <div class="card-header aligned">
+              <div>
+                <h2>日历</h2>
+              </div>
+              <button class="soft-button compact" id="taskTodayButton" type="button">回到今天</button>
+            </div>
+            <div class="task-calendar-nav">
+              <button class="task-month-button" id="taskPrevMonth" type="button" aria-label="上个月">‹</button>
+              <strong id="taskMonthLabel"></strong>
+              <button class="task-month-button" id="taskNextMonth" type="button" aria-label="下个月">›</button>
+            </div>
+            <div class="task-weekdays" aria-hidden="true">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div class="task-calendar-grid" id="taskCalendarGrid"></div>
+          </article>
+
+          <article class="panel-card task-list-card">
+            <div class="card-header aligned task-list-head">
+              <div>
+                <h2 id="taskSelectedDate">今天</h2>
+                <p class="task-selected-sub" id="taskSelectedSub"></p>
+              </div>
+              <button class="primary-button task-new-button" id="newTaskButton" type="button">＋ 新任务</button>
+            </div>
+            <div class="task-list" id="taskList"></div>
+            <p class="task-empty" id="taskEmpty" hidden>这一天还没有任务 点「新任务」记下一件想做的小事</p>
+          </article>
         </div>
-
-        <form class="idea-form" id="ideaForm" novalidate>
-          <input id="ideaTitle" class="idea-input" type="text" maxlength="80" placeholder="写点什么..." autocomplete="off" aria-label="写点什么">
-          <button class="primary-button" type="submit">放入</button>
-        </form>
-
-        <div class="idea-list" id="ideaList"></div>
       </section>
 
       <!-- ============ 复盘 ============ -->
-      <section class="panel" id="panel-review" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden>
+      <section class="panel" id="panel-review" aria-labelledby="reviewHeading" tabindex="0" hidden>
+        <div class="subpage-back-row">
+          <button class="soft-button compact" id="reviewBackButton" type="button">‹ 返回设置</button>
+        </div>
         <div class="panel-head">
           <div>
-            <h1>复盘<span>只看这一周</span></h1>
+            <h1 id="reviewHeading">复盘<span>只看这一周</span></h1>
           </div>
           <span class="soft-tag" id="reviewWeekTag">本周</span>
         </div>
@@ -411,6 +438,16 @@
             </div>
           </section>
           <section class="settings-group">
+            <h2 class="settings-group-title">复盘</h2>
+            <div class="settings-card">
+              <button class="settings-row" id="openReviewButton" type="button">
+                <span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h2v3H7zm8 0h2v3h-2zM4 7h16v2H4zM4 11h16v10H4z"/><path d="M8 14h8M8 17h5"/></svg></span>
+                <span class="settings-label">复盘</span>
+                <span class="settings-chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
             <h2 class="settings-group-title">我的数据</h2>
             <div class="settings-card">
               <button class="settings-row" id="exportJSONButton" type="button">
@@ -464,7 +501,7 @@
               <div class="settings-row settings-static">
                 <span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 11v5"/><circle cx="12" cy="8.2" r=".9" fill="currentColor" stroke="none"/></svg></span>
                 <span class="settings-label">版本</span>
-                <span class="settings-value">v1.0.0</span>
+                <span class="settings-value">v1.3.0</span>
               </div>
             </div>
             <button class="settings-row settings-danger" id="clearAllButton" type="button">
@@ -539,6 +576,72 @@
       <div class="dialog-actions">
         <button class="soft-button" type="button" data-close="customExerciseDialog">先不要</button>
         <button class="primary-button" type="submit">加进去</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="app-dialog task-dialog" id="taskDialog" aria-labelledby="taskDialogTitle">
+    <form id="taskForm" novalidate>
+      <header class="dialog-header">
+        <div><h2 id="taskDialogTitle">新任务</h2></div>
+        <button class="close-button" type="button" data-close="taskDialog" aria-label="关闭">×</button>
+      </header>
+      <label class="editor-title">任务名字<div class="dialog-input"><input id="taskTitleInput" type="text" maxlength="60" placeholder="比如 整理书桌" autocomplete="off" enterkeyhint="next"></div></label>
+      <div class="task-field">
+        <span class="editor-title">执行强度</span>
+        <div class="task-star-line">
+          <div class="task-star-picker" id="taskStarPicker" role="group" aria-label="执行强度 1 到 5 星">
+            <button type="button" data-star="1" aria-label="1 星">★</button>
+            <button type="button" data-star="2" aria-label="2 星">★</button>
+            <button type="button" data-star="3" aria-label="3 星">★</button>
+            <button type="button" data-star="4" aria-label="4 星">★</button>
+            <button type="button" data-star="5" aria-label="5 星">★</button>
+          </div>
+          <span class="task-star-caption" id="taskStarCaption">3 星</span>
+        </div>
+      </div>
+      <div class="task-field">
+        <label class="editor-title" for="taskDateInput">日期</label>
+        <div class="task-date-row">
+          <input class="task-date-input" id="taskDateInput" type="date" required>
+          <button class="soft-button compact" id="taskDateToday" type="button">今天</button>
+          <button class="soft-button compact" id="taskDateTomorrow" type="button">明天</button>
+        </div>
+      </div>
+      <div class="task-field">
+        <span class="editor-title">重复</span>
+        <div class="task-repeat-picker" id="taskRepeatPicker" role="group" aria-label="重复方式">
+          <button type="button" data-repeat="none">不重复</button>
+          <button type="button" data-repeat="daily">每天</button>
+          <button type="button" data-repeat="weekly">每周</button>
+          <button type="button" data-repeat="monthly">每月</button>
+        </div>
+      </div>
+      <div class="task-field" id="taskWeekdaysRow" hidden>
+        <span class="editor-title">每周哪几天</span>
+        <div class="task-weekday-picker" id="taskWeekdayPicker" role="group" aria-label="选择每周重复的日子">
+          <button type="button" data-weekday="1">周一</button>
+          <button type="button" data-weekday="2">周二</button>
+          <button type="button" data-weekday="3">周三</button>
+          <button type="button" data-weekday="4">周四</button>
+          <button type="button" data-weekday="5">周五</button>
+          <button type="button" data-weekday="6">周六</button>
+          <button type="button" data-weekday="7">周日</button>
+        </div>
+      </div>
+      <div class="task-field" id="taskMonthDayRow" hidden>
+        <label class="editor-title" for="taskMonthDayInput">每月几号</label>
+        <div class="dialog-input"><input id="taskMonthDayInput" type="number" min="1" max="31" step="1" inputmode="numeric"><span>号</span></div>
+      </div>
+      <label class="switch-row dialog-switch task-rollover-row" id="taskRolloverRow">
+        <span><strong>未完成自动顺延</strong><small>今天没做完 明天继续出现 一直顺到做完为止</small></span>
+        <input id="taskRolloverInput" type="checkbox" role="switch">
+      </label>
+      <div class="dialog-actions task-dialog-actions">
+        <button class="text-button task-delete-button" id="taskDeleteButton" type="button" hidden>删除任务</button>
+        <span class="task-dialog-spacer"></span>
+        <button class="soft-button" type="button" data-close="taskDialog">先不要</button>
+        <button class="primary-button" type="submit">存好</button>
       </div>
     </form>
   </dialog>

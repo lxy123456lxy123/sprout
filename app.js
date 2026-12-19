@@ -9,18 +9,18 @@
 
   const STORAGE_KEY = "manman.local.v2";
   const LEGACY_KEY = "manman.local.v1";
-  const TABS = ["home", "body", "ideas", "review", "data"];
+  const TABS = ["home", "body", "tasks", "data"];
   const TAB_TITLES = {
     home: "Sprout 不着急 慢慢来",
     body: "身体 Sprout",
-    ideas: "灵感瓶 Sprout",
-    review: "复盘 Sprout",
+    tasks: "任务 Sprout",
     data: "设置 Sprout"
   };
   const CHECK_IN_LABELS = { action: "小小行动", routine: "如常生活", rest: "主动请假" };
   const STATUS_LABELS = { seed: "种子", exploring: "探索", settled: "沉淀" };
   const ACCESSORY_GLYPHS = { scarf: "⌇", leaf: "❧", star: "✦", bag: "▣", cloak: "☾" };
   const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const TASK_WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
   const MOBILE_QUERY = window.matchMedia("(max-width: 900px)");
   const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
   const isMobileLayout = () => MOBILE_QUERY.matches;
@@ -33,6 +33,13 @@
   let currentTab = "home";
   let ideaFilter = "all";
   let homePlanOpen = false;
+  let reviewOpen = false;
+  let taskMonthCursor = { year: Number(L.todayISO().slice(0, 4)), month: Number(L.todayISO().slice(5, 7)) };
+  let taskSelectedDate = L.todayISO();
+  let taskEditorId = null;
+  let taskDraftStars = 3;
+  let taskDraftRepeat = "none";
+  let taskDraftWeekdays = [];
   let toastTimer = null;
   let confirmHandler = null;
   let storageWarned = false;
@@ -301,9 +308,15 @@
 
   /* ---------------- 标签切换 ---------------- */
 
-  /* 老链接里的 #growth 现在并进复盘页 */
+  /* 老链接里的 #growth 现在并进设置里的复盘子页，#ideas 去掉了 */
   function normaliseTab(tab) {
-    return tab === "growth" ? "review" : tab;
+    if (tab === "growth" || tab === "review") {
+      return "data";
+    }
+    if (tab === "ideas") {
+      return "home";
+    }
+    return tab;
   }
 
   function setTab(tab, options) {
@@ -315,10 +328,19 @@
     if (tab !== currentTab) {
       currentTab = tab;
     }
+    reviewOpen = false;
+    const reviewPanel = $("#panel-review");
+    if (reviewPanel) {
+      reviewPanel.hidden = true;
+      reviewPanel.classList.remove("is-entering");
+    }
     TABS.forEach((name) => {
       const button = $(`#tab-${name}`);
       const panel = $(`#panel-${name}`);
       const active = name === tab;
+      if (!button || !panel) {
+        return;
+      }
       button.setAttribute("aria-selected", active ? "true" : "false");
       button.tabIndex = active ? 0 : -1;
       panel.hidden = !active;
@@ -360,15 +382,66 @@
     renderTab(tab);
   }
 
+  function openReview(options) {
+    const settings = options || {};
+    reviewOpen = true;
+    currentTab = "data";
+    TABS.forEach((name) => {
+      const button = $(`#tab-${name}`);
+      const panel = $(`#panel-${name}`);
+      if (button) {
+        button.setAttribute("aria-selected", name === "data" ? "true" : "false");
+        button.tabIndex = name === "data" ? 0 : -1;
+      }
+      if (panel) {
+        panel.hidden = true;
+        panel.classList.remove("is-entering");
+      }
+    });
+    const reviewPanel = $("#panel-review");
+    if (reviewPanel) {
+      reviewPanel.hidden = false;
+      reviewPanel.classList.remove("is-entering");
+      void reviewPanel.offsetWidth;
+      reviewPanel.classList.add("is-entering");
+    }
+    document.title = "复盘 Sprout";
+    if (settings.updateHash !== false && window.location.hash !== "#review") {
+      try {
+        history.replaceState(null, "", "#review");
+      } catch (error) {
+        window.location.hash = "#review";
+      }
+    }
+    if (settings.scroll !== false) {
+      const panels = $(".panels");
+      if (panels && window.getComputedStyle(panels).overflowY === "auto") {
+        panels.scrollTop = 0;
+      }
+      const tabs = $(".tabs");
+      const fixedTabs = tabs && window.getComputedStyle(tabs).position === "fixed";
+      const anchor = fixedTabs ? reviewPanel : tabs;
+      const top = anchor ? anchor.getBoundingClientRect().top + window.scrollY : 0;
+      if (window.scrollY > top + 4) {
+        window.scrollTo({ top: Math.max(0, top - 8), behavior: "auto" });
+      }
+    }
+    renderReview();
+    if (settings.focus) {
+      const back = $("#reviewBackButton");
+      if (back) {
+        back.focus();
+      }
+    }
+  }
+
   function renderTab(tab) {
     if (tab === "home") {
       renderHome();
     } else if (tab === "body") {
       renderBody();
-    } else if (tab === "ideas") {
-      renderIdeas();
-    } else if (tab === "review") {
-      renderReview();
+    } else if (tab === "tasks") {
+      renderTasks();
     } else if (tab === "data") {
       renderSettings();
     }
@@ -415,6 +488,7 @@
     renderCompanion(entry, todayWorkouts, todayIdeas, level);
     renderAccessories();
     renderHomePlan();
+    renderHomeTasks();
   }
 
 
@@ -1172,6 +1246,361 @@
     });
   }
 
+  /* ---------------- 渲染：任务 ---------------- */
+
+  function taskRepeatLabel(task) {
+    if (!task) {
+      return "";
+    }
+    if (task.repeatType === "daily") {
+      return "每天";
+    }
+    if (task.repeatType === "weekly") {
+      const days = (task.weekdays || []).map((value) => `周${TASK_WEEKDAY_SHORT[value - 1] || ""}`).join("、");
+      return days ? `每${days}` : "每周";
+    }
+    if (task.repeatType === "monthly") {
+      return `每月 ${task.monthDay} 号`;
+    }
+    return "";
+  }
+
+  function createTaskStars(stars) {
+    const wrap = el("span", "task-stars");
+    wrap.setAttribute("aria-label", `执行强度 ${stars} 星`);
+    for (let index = 1; index <= 5; index += 1) {
+      const star = el("span", index <= stars ? "task-star is-on" : "task-star", "★");
+      star.setAttribute("aria-hidden", "true");
+      wrap.appendChild(star);
+    }
+    return wrap;
+  }
+
+  function buildTaskCard(info, options) {
+    const task = info.task;
+    const card = el("article", "task-card");
+    if (info.done) {
+      card.classList.add("is-done");
+    }
+    if (options && options.compact) {
+      card.classList.add("is-compact");
+    }
+    card.dataset.taskId = task.id;
+
+    const main = el("button", "task-main");
+    main.type = "button";
+    main.dataset.taskEdit = task.id;
+    main.appendChild(createTaskStars(task.stars));
+    main.appendChild(el("span", "task-title", task.title));
+    const metaParts = [];
+    if (info.carriedFrom) {
+      metaParts.push(`顺延自 ${shortDate(info.carriedFrom)}`);
+    }
+    const repeat = taskRepeatLabel(task);
+    if (repeat) {
+      metaParts.push(repeat);
+    }
+    if (metaParts.length) {
+      main.appendChild(el("span", "task-meta", metaParts.join(" · ")));
+    }
+
+    const check = el("button", "task-check");
+    check.type = "button";
+    check.dataset.taskToggle = task.id;
+    check.dataset.date = info.date || L.todayISO();
+    check.setAttribute("aria-pressed", info.done ? "true" : "false");
+    check.setAttribute("aria-label", `${info.done ? "取消完成" : "完成"}：${task.title}`);
+    check.appendChild(svgIcon([{ attrs: { d: "m5 12.5 4.5 4.5L19 7" } }], "0 0 24 24"));
+
+    card.appendChild(main);
+    card.appendChild(check);
+    return card;
+  }
+
+  function renderHomeTasks() {
+    const listNode = $("#homeTaskList");
+    if (!listNode) {
+      return;
+    }
+    const items = L.tasksForDate(state, L.todayISO());
+    listNode.textContent = "";
+    items.forEach((item) => listNode.appendChild(buildTaskCard(item, { compact: true })));
+    const empty = $("#homeTaskEmpty");
+    if (empty) {
+      empty.hidden = items.length > 0;
+    }
+  }
+
+  function renderTasks() {
+    const listNode = $("#taskList");
+    if (!listNode) {
+      return;
+    }
+    const items = L.tasksForDate(state, taskSelectedDate);
+    listNode.textContent = "";
+    items.forEach((item) => listNode.appendChild(buildTaskCard(item)));
+    const empty = $("#taskEmpty");
+    if (empty) {
+      empty.hidden = items.length > 0;
+    }
+    const heading = $("#taskSelectedDate");
+    if (heading) {
+      heading.textContent = taskSelectedDate === L.todayISO() ? "今天" : formatDate(taskSelectedDate);
+    }
+    const sub = $("#taskSelectedSub");
+    if (sub) {
+      const doneCount = items.filter((item) => item.done).length;
+      const summary = items.length ? `${doneCount} / ${items.length} 完成` : "这一天还没有任务";
+      sub.textContent = taskSelectedDate === L.todayISO() ? `${formatDate(taskSelectedDate)} · ${summary}` : summary;
+    }
+    renderTaskCalendar();
+  }
+
+  function renderTaskCalendar() {
+    const grid = $("#taskCalendarGrid");
+    if (!grid) {
+      return;
+    }
+    const year = taskMonthCursor.year;
+    const month = taskMonthCursor.month;
+    const label = $("#taskMonthLabel");
+    if (label) {
+      label.textContent = `${year} 年 ${month} 月`;
+    }
+    grid.textContent = "";
+    const firstDate = `${year}-${String(month).padStart(2, "0")}-01`;
+    const offset = Math.max(0, L.isoWeekday(firstDate) - 1);
+    for (let index = 0; index < offset; index += 1) {
+      const blank = el("span", "task-day is-blank");
+      blank.setAttribute("aria-hidden", "true");
+      grid.appendChild(blank);
+    }
+    const today = L.todayISO();
+    L.monthDates(year, month).forEach((date) => {
+      const items = L.tasksForDate(state, date);
+      const doneCount = items.filter((item) => item.done).length;
+      const button = el("button", "task-day");
+      button.type = "button";
+      button.dataset.date = date;
+      if (date === today) {
+        button.classList.add("is-today");
+      }
+      if (date === taskSelectedDate) {
+        button.classList.add("is-selected");
+      }
+      if (items.length) {
+        button.classList.add("has-tasks");
+        if (doneCount === items.length) {
+          button.classList.add("is-complete");
+        }
+      }
+      button.setAttribute("aria-pressed", date === taskSelectedDate ? "true" : "false");
+      button.setAttribute("aria-label", `${formatDate(date)}${items.length ? `，${items.length} 个任务，已完成 ${doneCount} 个` : "，没有任务"}`);
+      button.appendChild(el("span", "task-day-number", String(Number(date.slice(8, 10)))));
+      if (items.length) {
+        const dot = el("span", "task-day-dot");
+        dot.setAttribute("aria-hidden", "true");
+        button.appendChild(dot);
+      }
+      grid.appendChild(button);
+    });
+  }
+
+  function setTaskMonth(year, month) {
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    } else if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    taskMonthCursor = { year, month };
+    const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+    if (!taskSelectedDate.startsWith(prefix)) {
+      taskSelectedDate = `${prefix}01`;
+    }
+    renderTasks();
+  }
+
+  function syncTaskDialog() {
+    $$("#taskStarPicker button").forEach((button) => {
+      const active = Number(button.dataset.star) <= taskDraftStars;
+      button.classList.toggle("is-on", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const starCaption = $("#taskStarCaption");
+    if (starCaption) {
+      starCaption.textContent = `${taskDraftStars} 星`;
+    }
+    $$("#taskRepeatPicker button").forEach((button) => {
+      const active = button.dataset.repeat === taskDraftRepeat;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const weekdayRow = $("#taskWeekdaysRow");
+    if (weekdayRow) {
+      weekdayRow.hidden = taskDraftRepeat !== "weekly";
+    }
+    $$("#taskWeekdayPicker button").forEach((button) => {
+      const active = taskDraftWeekdays.includes(Number(button.dataset.weekday));
+      button.classList.toggle("is-on", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const monthDayRow = $("#taskMonthDayRow");
+    if (monthDayRow) {
+      monthDayRow.hidden = taskDraftRepeat !== "monthly";
+    }
+    const rolloverRow = $("#taskRolloverRow");
+    if (rolloverRow) {
+      rolloverRow.hidden = taskDraftRepeat !== "none";
+    }
+  }
+
+  function openTaskDialog(task, trigger) {
+    taskEditorId = task ? task.id : null;
+    const targetDate = task ? task.date : (L.isISODate(taskSelectedDate) ? taskSelectedDate : L.todayISO());
+    taskDraftStars = task ? task.stars : 3;
+    taskDraftRepeat = task ? task.repeatType : "none";
+    taskDraftWeekdays = task && Array.isArray(task.weekdays) && task.weekdays.length
+      ? task.weekdays.slice()
+      : [L.isoWeekday(targetDate)];
+    $("#taskDialogTitle").textContent = task ? "编辑任务" : "新任务";
+    $("#taskTitleInput").value = task ? task.title : "";
+    $("#taskDateInput").value = targetDate;
+    $("#taskMonthDayInput").value = String(task && task.monthDay ? task.monthDay : Number(targetDate.slice(8, 10)));
+    $("#taskRolloverInput").checked = Boolean(task && task.rollover);
+    $("#taskDeleteButton").hidden = !task;
+    syncTaskDialog();
+    openDialogFrom($("#taskDialog"), trigger);
+  }
+
+  function saveTask(event) {
+    event.preventDefault();
+    const titleInput = $("#taskTitleInput");
+    const title = titleInput.value.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!title) {
+      showToast("给这个任务写个名字");
+      nudge(titleInput);
+      return;
+    }
+    const dateValue = $("#taskDateInput").value;
+    const date = L.isISODate(dateValue) ? dateValue : L.todayISO();
+    const repeatType = L.TASK_REPEAT_TYPES.includes(taskDraftRepeat) ? taskDraftRepeat : "none";
+    let weekdays = [];
+    if (repeatType === "weekly") {
+      weekdays = taskDraftWeekdays.filter((value) => Number.isInteger(value) && value >= 1 && value <= 7).sort((a, b) => a - b);
+      if (!weekdays.length) {
+        weekdays = [L.isoWeekday(date)];
+      }
+    }
+    let monthDay = null;
+    if (repeatType === "monthly") {
+      const value = parseInt($("#taskMonthDayInput").value, 10);
+      monthDay = Number.isInteger(value) && value >= 1 && value <= 31 ? value : Number(date.slice(8, 10));
+    }
+    const rollover = repeatType === "none" && $("#taskRolloverInput").checked;
+    const now = new Date().toISOString();
+    const editing = Boolean(taskEditorId);
+    if (editing) {
+      const task = state.tasks.find((item) => item.id === taskEditorId);
+      if (task) {
+        Object.assign(task, {
+          title,
+          stars: taskDraftStars,
+          date,
+          repeatType,
+          weekdays,
+          monthDay,
+          rollover,
+          updatedAt: now
+        });
+      }
+    } else {
+      const task = L.normaliseTask({
+        id: makeId("task"),
+        title,
+        stars: taskDraftStars,
+        date,
+        repeatType,
+        weekdays,
+        monthDay,
+        rollover,
+        createdAt: now,
+        updatedAt: now
+      });
+      if (task) {
+        state.tasks.push(task);
+      }
+    }
+    state = L.normaliseState(state);
+    persist();
+    const dialog = $("#taskDialog");
+    if (dialog && typeof dialog.close === "function") {
+      dialog.close();
+    } else if (dialog) {
+      dialog.removeAttribute("open");
+    }
+    taskSelectedDate = date;
+    taskMonthCursor = { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
+    renderHome();
+    renderTasks();
+    renderReview();
+    renderSettings();
+    showToast(editing ? "任务改好了" : "任务记下了");
+    taskEditorId = null;
+  }
+
+  function deleteTask() {
+    if (!taskEditorId) {
+      return;
+    }
+    const task = state.tasks.find((item) => item.id === taskEditorId);
+    if (!task) {
+      return;
+    }
+    const taskId = task.id;
+    const dialog = $("#taskDialog");
+    if (dialog && typeof dialog.close === "function") {
+      dialog.close();
+    } else if (dialog) {
+      dialog.removeAttribute("open");
+    }
+    askConfirm(`「${task.title}」和它的勾选记录会一起删掉`, () => {
+      state.tasks = state.tasks.filter((item) => item.id !== taskId);
+      if (state.taskDone && state.taskDone[taskId]) {
+        delete state.taskDone[taskId];
+      }
+      persist();
+      renderHome();
+      renderTasks();
+      renderReview();
+      showToast("任务删掉了");
+    }, { title: "删除这个任务吗", yes: "删除", no: "先留着" });
+    taskEditorId = null;
+  }
+
+  function toggleTaskDone(taskId, date) {
+    const task = state.tasks.find((item) => item.id === taskId);
+    if (!task || !L.isISODate(date)) {
+      return;
+    }
+    const dates = state.taskDone[taskId] || {};
+    const wasDone = Boolean(dates[date]);
+    if (wasDone) {
+      delete dates[date];
+      if (!Object.keys(dates).length) {
+        delete state.taskDone[taskId];
+      }
+    } else {
+      state.taskDone[taskId] = Object.assign({}, dates, { [date]: new Date().toISOString() });
+    }
+    persist();
+    renderHomeTasks();
+    renderTasks();
+    renderReview();
+    showToast(wasDone ? "任务还没做完" : "任务做好啦");
+  }
+
   /* ---------------- 渲染：复盘 ---------------- */
 
   function renderReview() {
@@ -1224,9 +1653,6 @@
         const sign = review.weight.delta > 0 ? "+" : "";
         tiles.push({ value: `${sign}${review.weight.delta.toFixed(1)}`, unit: "kg", label: "体重变化" });
       }
-    }
-    if (review.ideaCount > 0) {
-      tiles.push({ value: String(review.ideaCount), unit: "条", label: "灵感" });
     }
     if (review.restDays > 0) {
       tiles.push({ value: String(review.restDays), unit: "天", label: "给自己放假" });
@@ -1470,7 +1896,7 @@
 
   function clearAllRecords() {
     askConfirm(
-      "体重 打卡 练习和灵感都会一起清空 这一步不能撤销",
+      "体重 打卡 练习和任务都会一起清空 这一步不能撤销",
       () => {
         const previous = state.settings;
         const fresh = L.createDefaultState();
@@ -2351,7 +2777,7 @@
     const text = JSON.stringify(payload, null, 2);
     /* 顺手报一下备份里到底有什么，免得以为「重量也备了」其实没有 */
     const weightDays = L.countWeightDays(state.entries);
-    const summary = `体重 ${weightDays} 天 重量记录 ${state.workouts.length} 条 灵感 ${state.inspirations.length} 条`;
+    const summary = `体重 ${weightDays} 天 重量记录 ${state.workouts.length} 条 任务 ${state.tasks.length} 条`;
     if (isNativeShell()) {
       try {
         if (await saveInApp(name, text)) {
@@ -2384,9 +2810,6 @@
     });
     state.workouts.forEach((item) => {
       rows.push(["力量", item.date, item.exercise, formatNumber(item.weight), item.reps || "", "已记录", item.note || ""]);
-    });
-    state.inspirations.forEach((item) => {
-      rows.push(["灵感", item.date, item.title, "", "", STATUS_LABELS[item.status], item.note || ""]);
     });
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const name = `Sprout-记录-${dailyStamp()}.csv`;
@@ -2424,9 +2847,9 @@
       const counts = {
         days: L.getRecordDates(backup.entries).length,
         workouts: backup.workouts.length,
-        ideas: backup.inspirations.length
+        tasks: backup.tasks.length
       };
-      askConfirm(`备份里有 ${counts.days} 天记录 ${counts.workouts} 条重量记录 ${counts.ideas} 条灵感会合并到现在的数据里`, () => {
+      askConfirm(`备份里有 ${counts.days} 天记录 ${counts.workouts} 条重量记录 ${counts.tasks} 条任务会合并到现在的数据里`, () => {
         state = L.mergeStates(state, backup);
         persist();
         renderAll();
@@ -2517,7 +2940,6 @@
       });
     }
     $("#weightForm").addEventListener("submit", handleWeight);
-    $("#ideaForm").addEventListener("submit", handleIdea);
 
     $("#newDayForm").addEventListener("submit", createPlanDay);
     $("#planEditForm").addEventListener("submit", (event) => {
@@ -2532,13 +2954,6 @@
     });
     $("#planTitleInput").addEventListener("change", savePlanTitle);
     $("#customExerciseForm").addEventListener("submit", submitCustomExercise);
-
-    $$(".pill").forEach((button) => {
-      button.addEventListener("click", () => {
-        ideaFilter = button.dataset.filter;
-        renderIdeas();
-      });
-    });
 
     $("#numbersToggle").addEventListener("click", toggleNumbers);
     $("#showNumbersInput").addEventListener("change", toggleNumbers);
@@ -2592,6 +3007,175 @@
     $("#openSettings").addEventListener("click", openSettings);
     $("#settingsForm").addEventListener("submit", saveSettings);
 
+    const openReviewButton = $("#openReviewButton");
+    if (openReviewButton) {
+      openReviewButton.addEventListener("click", () => openReview({ focus: true }));
+    }
+    const reviewBackButton = $("#reviewBackButton");
+    if (reviewBackButton) {
+      reviewBackButton.addEventListener("click", () => {
+        setTab("data");
+        const trigger = $("#openReviewButton");
+        if (trigger) {
+          trigger.focus();
+        }
+      });
+    }
+
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") {
+        return;
+      }
+      const toggle = target.closest("[data-task-toggle]");
+      if (toggle) {
+        event.preventDefault();
+        toggleTaskDone(toggle.dataset.taskToggle, toggle.dataset.date);
+        return;
+      }
+      const edit = target.closest("[data-task-edit]");
+      if (edit) {
+        const task = state.tasks.find((item) => item.id === edit.dataset.taskEdit);
+        if (task) {
+          openTaskDialog(task, edit);
+        }
+      }
+    });
+
+    const taskForm = $("#taskForm");
+    if (taskForm) {
+      taskForm.addEventListener("submit", saveTask);
+    }
+    const starPicker = $("#taskStarPicker");
+    if (starPicker) {
+      starPicker.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-star]");
+        if (!button) {
+          return;
+        }
+        taskDraftStars = Number(button.dataset.star);
+        syncTaskDialog();
+      });
+    }
+    const repeatPicker = $("#taskRepeatPicker");
+    if (repeatPicker) {
+      repeatPicker.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-repeat]");
+        if (!button) {
+          return;
+        }
+        taskDraftRepeat = button.dataset.repeat;
+        const dateValue = $("#taskDateInput").value;
+        const safeDate = L.isISODate(dateValue) ? dateValue : L.todayISO();
+        if (taskDraftRepeat === "weekly" && !taskDraftWeekdays.length) {
+          taskDraftWeekdays = [L.isoWeekday(safeDate)];
+        }
+        if (taskDraftRepeat === "monthly") {
+          const monthInput = $("#taskMonthDayInput");
+          if (monthInput && !monthInput.value) {
+            monthInput.value = String(Number(safeDate.slice(8, 10)));
+          }
+        }
+        syncTaskDialog();
+      });
+    }
+    const weekdayPicker = $("#taskWeekdayPicker");
+    if (weekdayPicker) {
+      weekdayPicker.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-weekday]");
+        if (!button) {
+          return;
+        }
+        const value = Number(button.dataset.weekday);
+        if (taskDraftWeekdays.includes(value)) {
+          if (taskDraftWeekdays.length === 1) {
+            showToast("每周至少留一天");
+            return;
+          }
+          taskDraftWeekdays = taskDraftWeekdays.filter((item) => item !== value);
+        } else {
+          taskDraftWeekdays = taskDraftWeekdays.concat(value);
+        }
+        syncTaskDialog();
+      });
+    }
+    const taskDateInput = $("#taskDateInput");
+    if (taskDateInput) {
+      taskDateInput.addEventListener("change", () => {
+        const value = taskDateInput.value;
+        if (!L.isISODate(value)) {
+          return;
+        }
+        if (taskDraftRepeat === "weekly" && !taskDraftWeekdays.length) {
+          taskDraftWeekdays = [L.isoWeekday(value)];
+        }
+        const monthInput = $("#taskMonthDayInput");
+        if (taskDraftRepeat === "monthly" && monthInput && !monthInput.value) {
+          monthInput.value = String(Number(value.slice(8, 10)));
+        }
+        syncTaskDialog();
+      });
+    }
+    const taskDateToday = $("#taskDateToday");
+    if (taskDateToday) {
+      taskDateToday.addEventListener("click", () => {
+        $("#taskDateInput").value = L.todayISO();
+        syncTaskDialog();
+      });
+    }
+    const taskDateTomorrow = $("#taskDateTomorrow");
+    if (taskDateTomorrow) {
+      taskDateTomorrow.addEventListener("click", () => {
+        $("#taskDateInput").value = L.shiftDate(L.todayISO(), 1);
+        syncTaskDialog();
+      });
+    }
+    const taskDeleteButton = $("#taskDeleteButton");
+    if (taskDeleteButton) {
+      taskDeleteButton.addEventListener("click", deleteTask);
+    }
+    const newTaskButton = $("#newTaskButton");
+    if (newTaskButton) {
+      newTaskButton.addEventListener("click", () => openTaskDialog(null, newTaskButton));
+    }
+    const homeTasksMore = $("#homeTasksMore");
+    if (homeTasksMore) {
+      homeTasksMore.addEventListener("click", () => {
+        const today = L.todayISO();
+        taskSelectedDate = today;
+        taskMonthCursor = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+        setTab("tasks");
+      });
+    }
+    const todayButton = $("#taskTodayButton");
+    if (todayButton) {
+      todayButton.addEventListener("click", () => {
+        const today = L.todayISO();
+        taskSelectedDate = today;
+        taskMonthCursor = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+        renderTasks();
+      });
+    }
+    const prevMonth = $("#taskPrevMonth");
+    if (prevMonth) {
+      prevMonth.addEventListener("click", () => setTaskMonth(taskMonthCursor.year, taskMonthCursor.month - 1));
+    }
+    const nextMonth = $("#taskNextMonth");
+    if (nextMonth) {
+      nextMonth.addEventListener("click", () => setTaskMonth(taskMonthCursor.year, taskMonthCursor.month + 1));
+    }
+    const calendarGrid = $("#taskCalendarGrid");
+    if (calendarGrid) {
+      calendarGrid.addEventListener("click", (event) => {
+        const day = event.target.closest(".task-day[data-date]");
+        if (!day) {
+          return;
+        }
+        taskSelectedDate = day.dataset.date;
+        renderTasks();
+      });
+    }
+
     $$("[data-close]").forEach((button) => {
       button.addEventListener("click", () => {
         const dialog = document.getElementById(button.dataset.close);
@@ -2635,8 +3219,13 @@
     });
 
     window.addEventListener("hashchange", () => {
-      const tab = normaliseTab(window.location.hash.replace("#", ""));
-      if (TABS.includes(tab) && tab !== currentTab) {
+      const raw = window.location.hash.replace("#", "");
+      if (raw === "review" || raw === "growth") {
+        openReview({ updateHash: false });
+        return;
+      }
+      const tab = normaliseTab(raw);
+      if (TABS.includes(tab) && (tab !== currentTab || reviewOpen)) {
         setTab(tab, { updateHash: false });
       }
     });
@@ -2648,7 +3237,7 @@
     renderHeader();
     renderHome();
     renderBody();
-    renderIdeas();
+    renderTasks();
     renderReview();
     renderSettings();
   }
@@ -2820,8 +3409,12 @@
     initOpeningGlow();
     bindEvents();
     watchKeyboard();
-    const initial = normaliseTab(window.location.hash.replace("#", ""));
+    const rawInitial = window.location.hash.replace("#", "");
+    const initial = normaliseTab(rawInitial);
     setTab(TABS.includes(initial) ? initial : "home", { updateHash: false, scroll: false });
+    if (rawInitial === "review" || rawInitial === "growth") {
+      openReview({ updateHash: false, scroll: false });
+    }
     renderAll();
     renderHeader();
     window.setInterval(checkReminder, 30000);

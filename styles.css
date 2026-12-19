@@ -169,7 +169,7 @@ svg { display: block; }
   top: 0;
   z-index: 8;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 7px 6px;
   border: 0;
@@ -1859,6 +1859,283 @@ svg { display: block; }
 .settings-switch:checked::after { transform: translateX(16px); }
 .switch-row.dialog-switch { margin-top: 18px; }
 
+/* ---------- 任务 ---------- */
+.tasks-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.task-calendar-card,
+.task-list-card { padding: 20px 22px; }
+
+.task-calendar-card .card-header { margin-bottom: 12px; }
+
+.task-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.task-calendar-nav strong {
+  min-width: 92px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .4px;
+  text-align: center;
+}
+
+.task-month-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 0 2px;
+  border: 1px solid #e3e0d4;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .36);
+  color: var(--ink-soft);
+  font-size: 19px;
+  line-height: 1;
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.task-month-button:hover { background: rgba(255, 255, 255, .72); border-color: #cfd8c5; }
+.task-month-button:active { transform: scale(.94); }
+
+.task-weekdays,
+.task-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.task-weekdays {
+  margin: 4px 0 6px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.task-day {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  min-height: 40px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+
+.task-day.is-blank { pointer-events: none; }
+.task-day:focus-visible { outline: 2px solid rgba(139, 157, 129, .55); outline-offset: 1px; }
+.task-day:hover { background: rgba(46, 51, 43, .05); }
+
+.task-day.is-today .task-day-number { color: var(--sage-deep); font-weight: 700; }
+.task-day.is-selected {
+  background: var(--sage-soft);
+  box-shadow: inset 0 0 0 1px #cfd8c5;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.task-day-number { line-height: 1; font-variant-numeric: tabular-nums; }
+.task-day-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--sage); opacity: .85; }
+.task-day.is-complete .task-day-dot { background: var(--sage-deep); }
+
+.task-list-head { margin-bottom: 4px; }
+.task-selected-sub { margin: 5px 0 0 !important; color: var(--muted); font-size: 10.5px; }
+.task-new-button { min-height: 36px; padding: 0 14px; font-size: 11px; white-space: nowrap; }
+
+.task-list { display: grid; gap: 8px; margin: 12px 0 0; }
+
+.task-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e7e3d8;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .42);
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.task-card.is-compact { padding: 8px 10px; }
+.task-card.is-done { border-color: #cfdcc4; background: var(--sage-pale); }
+.task-card:active { transform: scale(.995); }
+
+.task-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "stars title" "meta meta";
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.task-stars {
+  grid-area: stars;
+  display: inline-flex;
+  gap: 1px;
+  color: #b49a63;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.task-star { color: rgba(120, 113, 95, .25); }
+.task-star.is-on { color: #b49a63; }
+
+.task-title {
+  grid-area: title;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.task-card.is-done .task-title { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.task-meta { grid-area: meta; color: var(--muted); font-size: 10px; line-height: 1.45; }
+
+.task-check {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #d5dccf;
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s ease;
+}
+
+.task-check svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.task-check:hover { border-color: var(--sage); background: rgba(230, 235, 225, .5); }
+.task-check:active { transform: scale(.92); }
+.task-check[aria-pressed="true"] { border-color: var(--sage-deep); background: var(--sage-deep); color: #fbfcf8; }
+
+.task-empty {
+  margin: 14px 0 2px;
+  padding: 22px 14px;
+  border: 1px dashed #d8d4c8;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.home-tasks { margin-top: 2px; }
+.home-tasks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.home-tasks-head h2 { margin: 0; color: #2b3327; font-size: 14px; font-weight: 700; letter-spacing: .4px; }
+.home-task-list { margin-top: 0; gap: 6px; }
+.home-task-list .task-card { background: rgba(251, 250, 246, .74); }
+.home-task-empty { margin-top: 8px; padding: 15px 12px; }
+
+.subpage-back-row { display: flex; align-items: center; margin: 0 0 12px; }
+.subpage-back-row .soft-button { min-height: 34px; padding: 0 10px; font-size: 10.5px; }
+
+.task-dialog { width: min(480px, calc(100% - 32px)); }
+.task-field { display: grid; gap: 0; }
+.task-star-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+.task-star-picker { display: flex; align-items: center; gap: 2px; }
+.task-star-picker button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(120, 113, 95, .28);
+  font-size: 19px;
+  line-height: 1;
+  transition: color .2s ease, background-color .2s ease, transform .2s ease;
+}
+.task-star-picker button:hover { background: rgba(46, 51, 43, .05); }
+.task-star-picker button:active { transform: scale(.9); }
+.task-star-picker button.is-on { color: #b49a63; }
+.task-star-caption { color: var(--muted); font-size: 11px; }
+
+.task-date-row { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.task-date-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 12px;
+}
+.task-date-row .soft-button { min-height: 38px; padding: 0 11px; font-size: 11px; }
+
+.task-repeat-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.task-repeat-picker button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #ddd8cb;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11px;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+.task-repeat-picker button:hover { background: rgba(46, 51, 43, .04); }
+.task-repeat-picker button.is-active { border-color: #cfd8c5; background: var(--sage-soft); color: var(--sage-deep); font-weight: 650; }
+
+.task-weekday-picker { display: flex; gap: 5px; margin-top: 8px; }
+.task-weekday-picker button {
+  flex: 1;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid #ddd8cb;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+.task-weekday-picker button.is-on { border-color: #cfd8c5; background: var(--sage-soft); color: var(--sage-deep); font-weight: 650; }
+
+.task-field .dialog-input { margin-top: 7px; }
+.task-field .dialog-input input { height: 40px; }
+.task-rollover-row { margin-top: 14px; }
+.task-rollover-row > span { min-width: 0; }
+.task-rollover-row strong { font-size: 11px; }
+.task-rollover-row small { font-size: 10px; line-height: 1.5; }
+.task-dialog-actions { align-items: center; }
+.task-dialog-spacer { flex: 1; }
+.task-dialog-actions .text-button { min-height: 34px; padding: 4px 2px; }
+.task-delete-button { color: #976351; font-size: 10.5px; }
+.task-delete-button:hover { color: #7d4d3d; }
+
 /* ---------- 底部 ---------- */
 .app-footer {
   display: flex;
@@ -2111,7 +2388,7 @@ svg { display: block; }
     bottom: 0;
     top: auto;
     z-index: 40;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1px;
     margin: 0;
     padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px));
@@ -2786,8 +3063,33 @@ svg { display: block; }
   .opening-glow__brand span { font-size: 24px; }
 }
 
+@media (max-width: 900px) {
+  .tasks-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .task-calendar-card, .task-list-card { padding: 16px; }
+  .task-day { min-height: 44px; }
+  .task-weekdays { font-size: 10.5px; }
+}
+
+@media (max-width: 680px) {
+  .task-calendar-card, .task-list-card { padding: 15px 14px; }
+  .task-calendar-card .card-header { margin-bottom: 10px; }
+  .task-new-button { min-height: 40px; padding: 0 12px; }
+  .task-card { padding: 10px; }
+  .task-title { font-size: 13.5px; }
+  .task-check { width: 40px; height: 40px; }
+  .task-date-row { flex-wrap: wrap; }
+  .task-date-input { flex: 1 1 150px; }
+  .task-repeat-picker button { flex: 1 1 calc(50% - 6px); }
+  .task-weekday-picker { flex-wrap: wrap; }
+  .task-weekday-picker button { flex: 1 1 calc(25% - 5px); min-height: 38px; }
+  .task-day { min-height: 42px; font-size: 12.5px; }
+  .task-dialog { width: calc(100% - 20px); padding: 20px; }
+  .task-rollover-row { padding: 11px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .opening-glow, .idea-flight { display: none !important; }
   .app-dialog[open], .app-dialog[open].is-origin-opening { animation: none !important; }
   .home-plan-card.is-celebrating, .idea-card.is-arriving { animation: none !important; }
+  .task-card, .task-check, .task-day, .task-month-button { transition: none !important; }
 }

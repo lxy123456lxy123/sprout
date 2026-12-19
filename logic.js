@@ -15,6 +15,8 @@
   const MAX_WEIGHT = 300;
   const MIN_LIFT = 0;
   const MAX_LIFT = 500;
+  const TASK_REPEAT_TYPES = ["none", "daily", "weekly", "monthly"];
+  const MAX_TASKS = 1000;
 
   /* 动作库：编辑计划时只能从这里勾选，不能随手瞎填 */
   const EXERCISE_LIBRARY = [
@@ -466,7 +468,9 @@
       inspirations: [],
       planDefs: clonePlanDefs(),
       actions: DEFAULT_ACTIONS.slice(),
-      plans: {}
+      plans: {},
+      tasks: [],
+      taskDone: {}
     };
   }
 
@@ -615,6 +619,8 @@
     state.planDefs = normalisePlanDefs(raw.planDefs);
     state.actions = normaliseActions(raw.actions, raw.customExercises);
     state.plans = normalisePlans(raw.plans, state.planDefs);
+    state.tasks = normaliseTasks(raw.tasks);
+    state.taskDone = normaliseTaskDone(raw.taskDone);
 
     return state;
   }
@@ -1014,7 +1020,7 @@
       recordDays,
       ideaCount: ideas.length,
       ideas,
-      hasAnything: workouts.length > 0 || ideas.length > 0 || days.size > 0 || recordDays > 0
+      hasAnything: workouts.length > 0 || days.size > 0 || recordDays > 0
     };
   }
 
@@ -1043,9 +1049,6 @@
           : `体重 ${formatReviewWeight(review.weight.first)} → ${formatReviewWeight(review.weight.last)}kg`
       );
     }
-    if (review.ideaCount > 0) {
-      parts.push(`记下 ${review.ideaCount} 个灵感`);
-    }
     return `${parts.slice(0, 3).join("；")}。`;
   }
 
@@ -1059,6 +1062,182 @@
       weeks.push(Object.assign(review, { isCurrent: index === 0 }));
     }
     return weeks;
+  }
+
+  /* ---------------- 任务：日期、重复与顺延 ---------------- */
+
+  function isoWeekday(isoDate) {
+    if (!isISODate(isoDate)) {
+      return 0;
+    }
+    const [year, month, day] = isoDate.split("-").map(Number);
+    const weekday = new Date(year, month - 1, day, 12).getDay();
+    return weekday === 0 ? 7 : weekday;
+  }
+
+  function daysInMonth(year, month) {
+    return new Date(year, month, 0).getDate();
+  }
+
+  function monthDates(year, month) {
+    const total = daysInMonth(year, month);
+    return Array.from({ length: total }, (value, index) => `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`);
+  }
+
+  function normaliseTask(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return null;
+    }
+    const title = cleanText(raw.title, 60);
+    if (!title) {
+      return null;
+    }
+    if (raw.date !== undefined && !isISODate(raw.date)) {
+      return null;
+    }
+    const date = isISODate(raw.date) ? raw.date : todayISO();
+    const rawStars = Number(raw.stars);
+    const stars = Number.isFinite(rawStars) ? Math.min(5, Math.max(1, Math.round(rawStars))) : 3;
+    const repeatType = TASK_REPEAT_TYPES.indexOf(raw.repeatType) >= 0 ? raw.repeatType : "none";
+    let weekdays = [];
+    if (repeatType === "weekly") {
+      const source = Array.isArray(raw.weekdays) ? raw.weekdays : [];
+      weekdays = [...new Set(source.map(Number).filter((value) => Number.isInteger(value) && value >= 1 && value <= 7))].sort((a, b) => a - b);
+      if (!weekdays.length) {
+        weekdays = [isoWeekday(date)];
+      }
+    }
+    let monthDay = null;
+    if (repeatType === "monthly") {
+      const value = Number(raw.monthDay);
+      monthDay = Number.isInteger(value) && value >= 1 && value <= 31 ? value : Number(date.slice(8, 10));
+    }
+    const rollover = repeatType === "none" && raw.rollover === true;
+    const fallback = `${date}T12:00:00.000Z`;
+    return {
+      id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 80) : makeId("task"),
+      title,
+      stars,
+      date,
+      repeatType,
+      weekdays,
+      monthDay,
+      rollover,
+      createdAt: typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : fallback,
+      updatedAt: typeof raw.updatedAt === "string" && raw.updatedAt ? raw.updatedAt : (typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : fallback)
+    };
+  }
+
+  function normaliseTasks(value) {
+    const list = Array.isArray(value) ? value : [];
+    const map = new Map();
+    list.forEach((raw) => {
+      const task = normaliseTask(raw);
+      if (task && map.size < MAX_TASKS) {
+        map.set(task.id, task);
+      }
+    });
+    return [...map.values()];
+  }
+
+  function normaliseTaskDone(value) {
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const result = {};
+    Object.entries(source).forEach(([taskId, dates]) => {
+      if (typeof taskId !== "string" || !taskId.trim() || !dates || typeof dates !== "object" || Array.isArray(dates)) {
+        return;
+      }
+      const clean = {};
+      Object.entries(dates).forEach(([date, completedAt]) => {
+        if (!isISODate(date)) {
+          return;
+        }
+        clean[date] = typeof completedAt === "string" && completedAt ? completedAt : `${date}T12:00:00.000Z`;
+      });
+      if (Object.keys(clean).length) {
+        result[taskId.trim().slice(0, 80)] = clean;
+      }
+    });
+    return result;
+  }
+
+  function isTaskScheduledOn(task, isoDate) {
+    if (!task || !isISODate(isoDate) || !isISODate(task.date) || isoDate < task.date) {
+      return false;
+    }
+    if (task.repeatType === "daily") {
+      return true;
+    }
+    if (task.repeatType === "weekly") {
+      return Array.isArray(task.weekdays) && task.weekdays.indexOf(isoWeekday(isoDate)) >= 0;
+    }
+    if (task.repeatType === "monthly") {
+      const [year, month] = isoDate.split("-").map(Number);
+      const day = Number(isoDate.slice(8, 10));
+      return day === Math.min(task.monthDay || 1, daysInMonth(year, month));
+    }
+    return isoDate === task.date;
+  }
+
+  function isTaskDoneOn(doneMap, taskId, isoDate) {
+    const dates = doneMap && typeof doneMap === "object" ? doneMap[taskId] : null;
+    return Boolean(dates && typeof dates === "object" && dates[isoDate]);
+  }
+
+  function taskCompletedOnOrAfter(task, doneMap) {
+    const dates = doneMap && typeof doneMap === "object" ? doneMap[task.id] : null;
+    if (!dates || typeof dates !== "object") {
+      return false;
+    }
+    return Object.keys(dates).some((date) => isISODate(date) && date >= task.date);
+  }
+
+  function tasksForDate(state, isoDate) {
+    if (!isISODate(isoDate)) {
+      return [];
+    }
+    const tasks = state && Array.isArray(state.tasks) ? state.tasks : [];
+    const doneMap = state && state.taskDone && typeof state.taskDone === "object" ? state.taskDone : {};
+    const result = [];
+    tasks.forEach((task) => {
+      if (!task || !isISODate(task.date)) {
+        return;
+      }
+      let due = isTaskScheduledOn(task, isoDate);
+      let carriedFrom = "";
+      if (task.repeatType === "none" && task.rollover === true && task.date < isoDate) {
+        const doneToday = isTaskDoneOn(doneMap, task.id, isoDate);
+        const completed = taskCompletedOnOrAfter(task, doneMap);
+        if (doneToday || !completed) {
+          due = true;
+          carriedFrom = task.date;
+        }
+      }
+      if (!due) {
+        return;
+      }
+      const done = isTaskDoneOn(doneMap, task.id, isoDate);
+      result.push({
+        task,
+        date: isoDate,
+        carriedFrom,
+        done,
+        completedAt: done ? doneMap[task.id][isoDate] : ""
+      });
+    });
+    result.sort((a, b) => {
+      if (a.done !== b.done) {
+        return a.done ? 1 : -1;
+      }
+      if (a.task.stars !== b.task.stars) {
+        return b.task.stars - a.task.stars;
+      }
+      if (a.task.createdAt !== b.task.createdAt) {
+        return a.task.createdAt < b.task.createdAt ? -1 : 1;
+      }
+      return a.task.id < b.task.id ? -1 : (a.task.id > b.task.id ? 1 : 0);
+    });
+    return result;
   }
 
   function computeExp(state) {
@@ -1169,6 +1348,14 @@
     });
     const inspirations = new Map();
     [...cleanCurrent.inspirations, ...cleanBackup.inspirations].forEach((item) => inspirations.set(item.id, item));
+    const tasks = new Map();
+    [...cleanCurrent.tasks, ...cleanBackup.tasks].forEach((item) => tasks.set(item.id, item));
+    const taskDone = {};
+    [cleanCurrent.taskDone, cleanBackup.taskDone].forEach((source) => {
+      Object.entries(source).forEach(([taskId, dates]) => {
+        taskDone[taskId] = Object.assign({}, taskDone[taskId], dates);
+      });
+    });
 
     return normaliseState({
       version: 2,
@@ -1190,7 +1377,9 @@
       plans: {
         ...cleanBackup.plans,
         ...cleanCurrent.plans
-      }
+      },
+      tasks: [...tasks.values()],
+      taskDone
     });
   }
 
@@ -1224,6 +1413,8 @@
     MAX_WEIGHT,
     MIN_LIFT,
     MAX_LIFT,
+    TASK_REPEAT_TYPES,
+    MAX_TASKS,
     EXERCISE_PRESETS,
     EXERCISE_LIBRARY,
     PLAN_TEMPLATES,
@@ -1287,6 +1478,15 @@
     describeWeek,
     recentWeeks,
     formatReviewWeight,
+    isoWeekday,
+    daysInMonth,
+    monthDates,
+    normaliseTask,
+    normaliseTasks,
+    normaliseTaskDone,
+    isTaskScheduledOn,
+    isTaskDoneOn,
+    tasksForDate,
     computeExp,
     expNeededForLevel,
     levelFromExp,
