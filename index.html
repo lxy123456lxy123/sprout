@@ -215,7 +215,11 @@
               </span>
               <span class="home-plan-state" id="homePlanState">0 / 8</span>
             </button>
-            <ol class="home-plan-list" id="homePlanList"></ol>
+            <button type="button" class="home-plan-toggle" id="homePlanToggle" aria-expanded="false" aria-controls="homePlanList">
+              <span id="homePlanToggleText">今日动作</span>
+              <span class="home-plan-chevron" aria-hidden="true"></span>
+            </button>
+            <ol class="home-plan-list" id="homePlanList" hidden></ol>
             <p class="home-plan-next" id="homePlanNext"></p>
           </section>
         </div>
@@ -554,4 +558,3 @@
   <script src="app.js" defer></script>
 </body>
 </html>
-

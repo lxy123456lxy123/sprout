@@ -799,6 +799,42 @@ svg { display: block; }
 .home-plan-card.is-done .home-plan-state { color: var(--sage-deep); }
 .home-plan.is-rest .home-plan-card { border-style: dashed; }
 .home-plan-list { margin: 0; padding: 0; list-style: none; }
+.home-plan-list[hidden] { display: none; }
+
+.home-plan-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 5px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: .2px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color .2s ease;
+}
+
+.home-plan-toggle:hover { color: var(--ink); }
+.home-plan-toggle:focus-visible { outline: 2px solid rgba(139, 157, 129, .55); outline-offset: 2px; border-radius: 6px; }
+
+.home-plan-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.4px solid currentColor;
+  border-bottom: 1.4px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform .2s ease, margin-top .2s ease;
+}
+
+.home-plan-toggle.is-open .home-plan-chevron {
+  margin-top: 2px;
+  transform: rotate(225deg);
+}
 
 .home-plan-next {
   margin: 12px 0 0;

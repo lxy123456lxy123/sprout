@@ -32,6 +32,7 @@
   let state = loadState();
   let currentTab = "home";
   let ideaFilter = "all";
+  let homePlanOpen = false;
   let toastTimer = null;
   let confirmHandler = null;
   let storageWarned = false;
@@ -483,6 +484,7 @@
         : `${name} 还没记录`);
       list.appendChild(row);
     });
+    syncHomePlanOpen();
 
     const stateTag = $("#homePlanState");
     if (stateTag) {
@@ -492,6 +494,23 @@
       stateTag.title = completedAt ? `今天 ${completedAt} 完成` : "";
     }
     renderHomePlanNext(resting);
+  }
+
+  function syncHomePlanOpen() {
+    const toggle = $("#homePlanToggle");
+    const list = $("#homePlanList");
+    if (list) {
+      list.hidden = !homePlanOpen;
+    }
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", homePlanOpen ? "true" : "false");
+      toggle.setAttribute("aria-label", homePlanOpen ? "收起今日动作" : "展开今日动作");
+      toggle.classList.toggle("is-open", homePlanOpen);
+    }
+    const text = $("#homePlanToggleText");
+    if (text) {
+      text.textContent = homePlanOpen ? "收起动作" : "今日动作";
+    }
   }
 
   /* 清单底下说清楚明天练哪套：这套全部记过才换，没记完或请假都还是同一天 */
@@ -2489,6 +2508,13 @@
     const planCard = $("#homePlanCard");
     if (planCard) {
       planCard.addEventListener("click", toggleDayDone);
+    }
+    const planToggle = $("#homePlanToggle");
+    if (planToggle) {
+      planToggle.addEventListener("click", () => {
+        homePlanOpen = !homePlanOpen;
+        syncHomePlanOpen();
+      });
     }
     $("#weightForm").addEventListener("submit", handleWeight);
     $("#ideaForm").addEventListener("submit", handleIdea);
